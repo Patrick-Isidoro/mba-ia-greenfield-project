@@ -128,4 +128,40 @@ describe('exportSpec (integration)', () => {
       }
     }
   });
+
+  it('documents the six video endpoints, all protected by access-token', () => {
+    const paths = document.paths as Record<
+      string,
+      Record<string, { security?: Record<string, unknown>[] }>
+    >;
+    const expected: [string, string][] = [
+      ['/videos', 'post'],
+      ['/videos/{publicId}/upload', 'get'],
+      ['/videos/{publicId}/upload/complete', 'post'],
+      ['/videos/{publicId}', 'get'],
+      ['/videos/{publicId}/stream', 'get'],
+      ['/videos/{publicId}/download', 'get'],
+    ];
+
+    for (const [path, method] of expected) {
+      const operation = paths[path]?.[method];
+      expect(operation).toBeDefined();
+      expect(operation.security).toEqual([{ 'access-token': [] }]);
+    }
+  });
+
+  it('includes the video response schemas', () => {
+    const schemas = (document.components as Record<string, unknown>)
+      .schemas as Record<string, { properties?: Record<string, unknown> }>;
+
+    expect(Object.keys(schemas.VideoResponseDto.properties ?? {})).toEqual(
+      expect.arrayContaining([
+        'public_id',
+        'status',
+        'duration_seconds',
+        'thumbnail_url',
+      ]),
+    );
+    expect(schemas.UploadSessionDto.properties).toHaveProperty('parts');
+  });
 });

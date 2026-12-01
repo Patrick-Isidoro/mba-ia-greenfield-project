@@ -10,20 +10,20 @@ More info in the project overview: [docs/project-plan.md](docs/project-plan.md)
 
 This is a monorepo with two main areas:
 
-- `nestjs-project/` — Backend API (NestJS 11, TypeScript, Express). Contains modules for users, channels, videos, comments, etc.
+- `nestjs-project/` — Backend API (NestJS 11, TypeScript, Express) and the video worker (second entrypoint of the same codebase). Modules: `auth`, `users`, `channels`, `mail`, `videos`, `storage`, `video-processing`. Details in `nestjs-project/CLAUDE.md`.
 - `docs/` — Project documentation, architecture diagrams, and planning.
-- `next-frontend/` (Next.js) — not yet initialized
+- `next-frontend/` — Frontend (Next.js), Phase 02 auth screens; video UI is not implemented yet.
 
 ## Architecture (C4 Container Diagram)
 
 See `docs/diagrams/software-arch.mermaid` for the full diagram. Key containers:
 
-- **Frontend** (Next.js) → calls API via REST, streams from Object Storage
-- **API** (Nest.js) → business rules, auth, reads/writes DB, uploads to storage, publishes jobs to queue, sends emails
-- **Video Worker** (FFmpeg) → consumes jobs from queue, processes videos, updates DB and storage
+- **Frontend** (Next.js) → calls API via REST, uploads video parts and streams directly from Object Storage through presigned URLs
+- **API** (Nest.js) → business rules, auth, reads/writes DB, orchestrates multipart uploads and signs storage URLs (never proxies video bytes), publishes jobs to queue, sends emails
+- **Video Worker** (Nest.js application context + FFmpeg, Compose service `video-worker`) → consumes `video-processing` jobs, extracts duration/metadata, renders the thumbnail, updates DB and storage
 - **Database** (PostgreSQL) → users, channels, videos, comments, likes
-- **Object Storage** (S3/MinIO) → video files and thumbnails
-- **Message Queue** (TBD) → video processing job queue
+- **Object Storage** (S3 in production; MinIO locally, Compose service `minio`) → video files and thumbnails in the private bucket `streamtube`
+- **Message Queue** (BullMQ on Redis, Compose service `redis`) → video processing job queue `video-processing`
 - **Email Service** (SMTP) → account confirmation and password recovery
 
 ## Docker Networking
@@ -36,6 +36,8 @@ Inside a container, `localhost` refers to the container itself, not the host mac
 - **Wrong:** `DB_HOST=localhost`
 
 This applies to all environment variables, configuration files, and code that references service hosts.
+
+**Single exception — presigned storage URLs.** URLs handed to a client (browser) must be signed for a host the client can reach, so storage has two settings (phase-03-videos/TD-02): `S3_ENDPOINT=http://minio:9000` for every server-side call (service name, as above) and `S3_PUBLIC_ENDPOINT=http://localhost:9000`, used **only** to sign client-facing URLs — never to open a connection from a container.
 
 ## Working Principles
 
