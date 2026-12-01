@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 13/15 completed
+**SIs:** 14/15 completed
 
 ### SI-03.1 — Remediação da base herdada: lint, teste de migrations e Jest que não encerra
 - **Status:** completed
@@ -107,9 +107,11 @@
   - `/stream` e `/download` usam `@Redirect()` com URL dinâmica (302) + `@Header('Cache-Control', 'no-store')`; o e2e segue o `Location` até o MinIO e confirma 206 com `Content-Range` e o anexo com o nome original.
 
 ### SI-03.14 — Pipeline ponta a ponta: upload → processamento → streaming
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 2/2 e2e (test/videos-pipeline.e2e-spec.ts — API HTTP + WorkerModule in-process + MinIO + Redis + FFmpeg); regressão: 250/250 unit+integration, 72/72 e2e, lint exit 0
+- **Observations:** 
+  - Fixture nova `createTwoPartVideoFixture` (2 s de ruído 640x360, ~9,5 MB) para o upload ter exatamente 2 partes de 5 MiB; a fixture 320x240 tem poucos KB e caberia em 1 parte.
+  - O worker do teste roda in-process com o prefixo `streamtube-test`; o `video-worker` do Compose (prefixo `streamtube`) é exercitado no smoke da verificação final.
 
 ### SI-03.15 — Documentação: OpenAPI, guia de testes e CLAUDE.md
 - **Status:** pending

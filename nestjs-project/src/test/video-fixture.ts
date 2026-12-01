@@ -74,3 +74,41 @@ export function createNotMediaFixture(): string {
   writeFileSync(path, 'this is not a video file');
   return path;
 }
+
+/**
+ * 2 s, 640x360 random-noise video (barely compressible): between 5 and
+ * 10 MiB, so it is uploaded in exactly two 5 MiB multipart parts in tests.
+ */
+export async function createTwoPartVideoFixture(): Promise<string> {
+  const path = join(dir, 'streamtube-fixture-noise-2s.mp4');
+  if (!existsSync(path)) {
+    await run('ffmpeg', [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'nullsrc=s=640x360:r=25:d=2,geq=random(1)*255:128:128',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=duration=2',
+      '-shortest',
+      '-c:v',
+      'libx264',
+      '-preset',
+      'ultrafast',
+      '-crf',
+      '10',
+      '-pix_fmt',
+      'yuv420p',
+      '-c:a',
+      'aac',
+      '-movflags',
+      '+faststart',
+      '-y',
+      path,
+    ]);
+  }
+  return path;
+}
