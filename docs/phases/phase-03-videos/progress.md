@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 3/15 completed
+**SIs:** 4/15 completed
 
 ### SI-03.1 — Remediação da base herdada: lint, teste de migrations e Jest que não encerra
 - **Status:** completed
@@ -30,9 +30,12 @@
   - Helper `src/test/presigned-upload.ts` (PUT de parte como um browser faria) criado para reuso nos SIs seguintes; `fetch` do Node 25 não aceita `Buffer` no tipo `BodyInit`, por isso envia `Uint8Array`.
 
 ### SI-03.4 — Entidade Video e migration CreateVideos
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 11/11 (video.entity.integration-spec.ts 7, migrations.integration-spec.ts 3, videos.module.spec.ts 1); regressão: 168/168 unit+integration, 52/52 e2e
+- **Observations:** 
+  - Migration gerada pelo CLI (`1796088631399-CreateVideos.ts`), formatada pelo Prettier; `migration:revert` remove tabela e enum e `migration:run` reaplica, conferidos no banco.
+  - Com o lado inverso `Channel.videos`, toda DataSource de teste que tem `Channel` precisa de `Video`. As 10 cópias locais de `ALL_ENTITIES` nos testes herdados foram trocadas por uma lista única em `src/test/test-entities.ts`.
+  - Teste de migrations: agora cobre 3 migrations e ganhou um caso de revert para `videos` (tabela + enum) além do de tokens.
 
 ### SI-03.5 — Pré-cadastro do rascunho e início do upload multipart
 - **Status:** pending
