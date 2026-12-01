@@ -181,7 +181,7 @@ Entregar o upload de vídeos de até 10GB direto para o object storage sem trava
 ### SI-03.6 — Endpoint POST /videos
 
 **Route:** POST /videos
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-create.plan.md`
 **Authorization:** Authenticated (vídeo criado no canal do usuário autenticado)
 
 **Description:** Expõe o início do upload (pré-cadastro do rascunho + URLs das partes) no novo `VideosController`.
@@ -242,7 +242,7 @@ Entregar o upload de vídeos de até 10GB direto para o object storage sem trava
 ### SI-03.8 — Endpoints GET /videos/{public_id}/upload e POST /videos/{public_id}/upload/complete
 
 **Route:** POST /videos/:publicId/upload/complete
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-upload-complete.plan.md`
 **Authorization:** Owner only (não dono → `404 VIDEO_NOT_FOUND`)
 
 **Description:** Expõe a retomada (`GET .../upload`) e a conclusão (`POST .../upload/complete`) do upload no `VideosController`.
@@ -389,7 +389,7 @@ Entregar o upload de vídeos de até 10GB direto para o object storage sem trava
 ### SI-03.13 — Endpoints GET /videos/{public_id}, /stream e /download
 
 **Route:** GET /videos/:publicId/stream
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-stream.plan.md`
 **Authorization:** Owner only (não dono → `404 VIDEO_NOT_FOUND`)
 
 **Description:** Expõe a URL única do vídeo e as rotas de streaming e download no `VideosController`.
