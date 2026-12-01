@@ -12,6 +12,7 @@ import {
   UploadNotInProgressException,
   VideoFileTooLargeException,
   VideoNotFoundException,
+  VideoNotReadyException,
 } from './exceptions/video.exceptions';
 import { VIDEO_PROCESSING_QUEUE } from './videos.constants';
 import { VideosService } from './videos.service';
@@ -48,6 +49,7 @@ describe('VideosService', () => {
   const storageService = {
     createMultipartUpload: jest.fn(),
     presignUploadParts: jest.fn(),
+    presignGetObject: jest.fn(),
     abortMultipartUpload: jest.fn(),
     listParts: jest.fn(),
     completeMultipartUpload: jest.fn(),
@@ -353,5 +355,91 @@ describe('VideosService', () => {
         ).rejects.toBeInstanceOf(UploadNotInProgressException);
       },
     );
+  });
+
+  describe('reading, streaming and download', () => {
+    beforeEach(() => {
+      storageService.presignGetObject.mockResolvedValue('https://signed');
+    });
+
+    it('returns details with a presigned thumbnail URL', async () => {
+      videoRepository.findOne.mockResolvedValue(
+        storedVideo({
+          status: 'ready',
+          thumbnail_key: 'videos/video-1/thumbnail.jpg',
+        }),
+      );
+
+      const details = await service.getDetails('user-1', 'abcdefghijk');
+
+      expect(details.thumbnailUrl).toBe('https://signed');
+      expect(storageService.presignGetObject).toHaveBeenCalledWith(
+        'videos/video-1/thumbnail.jpg',
+        { expiresIn: 3600, audience: 'public' },
+      );
+    });
+
+    it('returns a null thumbnail URL before processing', async () => {
+      videoRepository.findOne.mockResolvedValue(
+        storedVideo({ thumbnail_key: null }),
+      );
+
+      const details = await service.getDetails('user-1', 'abcdefghijk');
+
+      expect(details.thumbnailUrl).toBeNull();
+      expect(storageService.presignGetObject).not.toHaveBeenCalled();
+    });
+
+    it('signs a public stream URL for a ready video', async () => {
+      videoRepository.findOne.mockResolvedValue(
+        storedVideo({ status: 'ready' }),
+      );
+
+      expect(await service.getStreamUrl('user-1', 'abcdefghijk')).toBe(
+        'https://signed',
+      );
+      expect(storageService.presignGetObject).toHaveBeenCalledWith(
+        'videos/video-1/source',
+        { expiresIn: 3600, audience: 'public' },
+      );
+    });
+
+    it('signs the download URL with the original filename', async () => {
+      videoRepository.findOne.mockResolvedValue(
+        storedVideo({ status: 'ready', original_filename: 'trip.mp4' }),
+      );
+
+      await service.getDownloadUrl('user-1', 'abcdefghijk');
+
+      expect(storageService.presignGetObject).toHaveBeenCalledWith(
+        'videos/video-1/source',
+        { expiresIn: 3600, audience: 'public', downloadFilename: 'trip.mp4' },
+      );
+    });
+
+    it.each(['draft', 'processing', 'failed'] as const)(
+      'refuses to stream or download a %s video',
+      async (status) => {
+        videoRepository.findOne.mockResolvedValue(storedVideo({ status }));
+
+        await expect(
+          service.getStreamUrl('user-1', 'abcdefghijk'),
+        ).rejects.toBeInstanceOf(VideoNotReadyException);
+        await expect(
+          service.getDownloadUrl('user-1', 'abcdefghijk'),
+        ).rejects.toBeInstanceOf(VideoNotReadyException);
+      },
+    );
+
+    it('returns 404-mapped errors for another channel', async () => {
+      videoRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.getDetails('user-2', 'abcdefghijk'),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
+      await expect(
+        service.getStreamUrl('user-2', 'abcdefghijk'),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
+    });
   });
 });

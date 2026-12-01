@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 11/15 completed
+**SIs:** 12/15 completed
 
 ### SI-03.1 — Remediação da base herdada: lint, teste de migrations e Jest que não encerra
 - **Status:** completed
@@ -95,9 +95,10 @@
   - Primeira versão do spec do `WorkerModule` travou o Jest: asserção feita logo após `init()` (o worker conecta de forma assíncrona) e `module.close()` não rodava após a falha. Corrigido com `worker.waitUntilReady()` e `close` em `finally`.
 
 ### SI-03.12 — Leitura, streaming e download no VideosService
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** SI: videos.service.spec.ts +8, videos.service.integration-spec.ts +4 (escopo src/videos 60/60, MinIO real); regressão: 250/250 unit+integration, 64/64 e2e, lint exit 0
+- **Observations:** 
+  - Thumbnail, stream e download usam o mesmo TTL (`STREAM_URL_EXPIRATION_SECONDS`) e o cliente público (`S3_PUBLIC_ENDPOINT`).
 
 ### SI-03.13 — Endpoints GET /videos/{public_id}, /stream e /download
 - **Status:** pending

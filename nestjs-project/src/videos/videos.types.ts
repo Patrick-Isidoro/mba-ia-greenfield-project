@@ -20,3 +20,9 @@ export interface VideoUpload {
 export interface ProcessVideoJobData {
   videoId: string;
 }
+
+export interface VideoDetails {
+  video: Video;
+  /** Presigned GET URL of the thumbnail, or null before processing. */
+  thumbnailUrl: string | null;
+}

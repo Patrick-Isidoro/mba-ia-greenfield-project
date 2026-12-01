@@ -17,6 +17,7 @@ import {
   UploadNotInProgressException,
   VideoFileTooLargeException,
   VideoNotFoundException,
+  VideoNotReadyException,
 } from './exceptions/video.exceptions';
 import { generatePublicId } from './public-id.util';
 import { resolveDraftTitle } from './video-title.util';
@@ -29,6 +30,7 @@ import {
 import type {
   ProcessVideoJobData,
   UploadSession,
+  VideoDetails,
   VideoUpload,
 } from './videos.types';
 
@@ -185,6 +187,40 @@ export class VideosService {
     return { ...video, status: VIDEO_STATUS.PROCESSING, upload_id: null };
   }
 
+  /** The video behind the unique URL, for its owner (phase-03-videos/TD-13). */
+  async getDetails(userId: string, publicId: string): Promise<VideoDetails> {
+    const video = await this.findOwnedByPublicId(userId, publicId);
+    const thumbnailUrl = video.thumbnail_key
+      ? await this.storageService.presignGetObject(video.thumbnail_key, {
+          expiresIn: this.config.streamUrlExpirationSeconds,
+          audience: 'public',
+        })
+      : null;
+    return { video, thumbnailUrl };
+  }
+
+  /**
+   * Streaming (phase-03-videos/TD-10): a short-lived URL the client reads
+   * with Range requests; the storage answers 206 Partial Content.
+   */
+  async getStreamUrl(userId: string, publicId: string): Promise<string> {
+    const video = await this.findReadyByPublicId(userId, publicId);
+    return this.storageService.presignGetObject(video.source_key, {
+      expiresIn: this.config.streamUrlExpirationSeconds,
+      audience: 'public',
+    });
+  }
+
+  /** Download of the original file under its original name. */
+  async getDownloadUrl(userId: string, publicId: string): Promise<string> {
+    const video = await this.findReadyByPublicId(userId, publicId);
+    return this.storageService.presignGetObject(video.source_key, {
+      expiresIn: this.config.streamUrlExpirationSeconds,
+      audience: 'public',
+      downloadFilename: video.original_filename,
+    });
+  }
+
   /** Used by the worker: any channel, may return null. */
   async findForProcessing(videoId: string): Promise<Video | null> {
     return this.videoRepository.findOne({ where: { id: videoId } });
@@ -237,6 +273,17 @@ export class VideosService {
     });
     if (!video) {
       throw new VideoNotFoundException();
+    }
+    return video;
+  }
+
+  private async findReadyByPublicId(
+    userId: string,
+    publicId: string,
+  ): Promise<Video> {
+    const video = await this.findOwnedByPublicId(userId, publicId);
+    if (video.status !== VIDEO_STATUS.READY) {
+      throw new VideoNotReadyException();
     }
     return video;
   }

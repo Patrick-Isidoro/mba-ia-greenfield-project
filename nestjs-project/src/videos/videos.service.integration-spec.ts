@@ -24,6 +24,7 @@ import {
   UploadNotInProgressException,
   VideoFileTooLargeException,
   VideoNotFoundException,
+  VideoNotReadyException,
 } from './exceptions/video.exceptions';
 import { VIDEO_PROCESSING_QUEUE } from './videos.constants';
 import type { VideoUpload } from './videos.types';
@@ -349,6 +350,81 @@ describe('VideosService (integration — DB + MinIO + Redis)', () => {
       const row = await videoRepository.findOneByOrFail({ id: video.id });
       expect(row.status).toBe('failed');
       expect(row.processing_error).toBe('ffprobe failed');
+    });
+  });
+
+  describe('reading, streaming and download', () => {
+    async function readyVideoWithSource(): Promise<{
+      userId: string;
+      video: Video;
+      source: Buffer;
+    }> {
+      const { user, channel } = await createUserWithChannel(dataSource);
+      const source = randomBytes(4096);
+      const video = await createVideoRow(dataSource, channel, {
+        status: 'ready',
+        size_bytes: source.length,
+        original_filename: 'Viagem à praia.mp4',
+        thumbnail_key: null,
+      });
+      await storage.putObject(
+        video.source_key,
+        source,
+        'video/mp4',
+        source.length,
+      );
+      const thumbKey = `videos/${video.id}/thumbnail.jpg`;
+      await storage.putObject(thumbKey, Buffer.from('jpeg'), 'image/jpeg', 4);
+      await videoRepository.update(
+        { id: video.id },
+        { thumbnail_key: thumbKey },
+      );
+      return { userId: user.id, video, source };
+    }
+
+    it('serves the first 100 bytes of a ready video with 206', async () => {
+      const { userId, video, source } = await readyVideoWithSource();
+
+      const url = await service.getStreamUrl(userId, video.public_id);
+      const res = await fetch(url, { headers: { Range: 'bytes=0-99' } });
+
+      expect(res.status).toBe(206);
+      const body = Buffer.from(await res.arrayBuffer());
+      expect(body.length).toBe(100);
+      expect(body.equals(source.subarray(0, 100))).toBe(true);
+    });
+
+    it('serves the original file as an attachment', async () => {
+      const { userId, video, source } = await readyVideoWithSource();
+
+      const url = await service.getDownloadUrl(userId, video.public_id);
+      const res = await fetch(url);
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-disposition')).toContain('attachment;');
+      expect(Buffer.from(await res.arrayBuffer()).equals(source)).toBe(true);
+    });
+
+    it('exposes a reachable thumbnail URL in the details', async () => {
+      const { userId, video } = await readyVideoWithSource();
+
+      const { thumbnailUrl } = await service.getDetails(
+        userId,
+        video.public_id,
+      );
+      const res = await fetch(thumbnailUrl!);
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('image/jpeg');
+    });
+
+    it('refuses to stream a video that is still processing', async () => {
+      const { user, channel } = await createUserWithChannel(dataSource);
+      const video = await createVideoRow(dataSource, channel);
+
+      await expect(
+        service.getStreamUrl(user.id, video.public_id),
+      ).rejects.toBeInstanceOf(VideoNotReadyException);
     });
   });
 });
