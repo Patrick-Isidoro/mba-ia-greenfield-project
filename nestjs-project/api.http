@@ -118,3 +118,48 @@ Content-Type: {{contentType}}
   "token": "{{resetToken}}",
   "new_password": "new-password123"
 }
+
+
+###
+# ─────────────────────────────────────────────
+# VÍDEOS — UPLOAD E PROCESSAMENTO (FASE 03)
+# Requer login acima (@accessToken). O arquivo NÃO passa pela API:
+# cada parte vai direto para o storage via PUT na URL de upload.parts[n].url, ex.:
+#   curl -X PUT --upload-file parte-1.bin "<url>"
+# Para dividir um arquivo em partes do tamanho de upload.part_size_bytes:
+#   split -b 67108864 -d video.mp4 parte-
+# ─────────────────────────────────────────────
+
+@publicId = {{startUpload.response.body.$.public_id}}
+
+### POST /videos — pré-cadastra o rascunho e devolve uma URL PUT por parte
+# @name startUpload
+POST {{baseUrl}}/videos
+Authorization: Bearer {{accessToken}}
+Content-Type: {{contentType}}
+
+{
+  "filename": "minhas-ferias.mp4",
+  "size_bytes": 157286400,
+  "content_type": "video/mp4"
+}
+
+### GET /videos/:publicId/upload — retomada: partes recebidas + URLs só das faltantes
+GET {{baseUrl}}/videos/{{publicId}}/upload
+Authorization: Bearer {{accessToken}}
+
+### POST /videos/:publicId/upload/complete — conclui e enfileira o processamento (202)
+POST {{baseUrl}}/videos/{{publicId}}/upload/complete
+Authorization: Bearer {{accessToken}}
+
+### GET /videos/:publicId — status (draft → processing → ready | failed), duração, metadados, thumbnail
+GET {{baseUrl}}/videos/{{publicId}}
+Authorization: Bearer {{accessToken}}
+
+### GET /videos/:publicId/stream — 302 para URL que aceita Range (206)
+GET {{baseUrl}}/videos/{{publicId}}/stream
+Authorization: Bearer {{accessToken}}
+
+### GET /videos/:publicId/download — 302 para o arquivo original como anexo
+GET {{baseUrl}}/videos/{{publicId}}/download
+Authorization: Bearer {{accessToken}}

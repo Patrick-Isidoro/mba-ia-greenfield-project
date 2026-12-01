@@ -13,6 +13,9 @@ docker compose ps   # all services must show status "running"
 Then verify each infrastructure service is actually ready to accept connections — not just running:
 
 - **PostgreSQL:** `docker compose exec db pg_isready -U streamtube` — expect `accepting connections`
+- **Redis:** `docker compose exec redis redis-cli ping` — expect `PONG`
+- **MinIO:** `docker compose ps minio` shows `healthy` and `minio-init` shows `Exited (0)` (bucket `streamtube` created)
+- **Video worker:** `docker compose logs video-worker` shows `Video worker consuming queue "video-processing"`
 
 Only start the NestJS dev server (`npm run start:dev`) when the user **explicitly** asks to run the application — never as part of "start the environment".
 
@@ -32,8 +35,13 @@ docker compose exec nestjs-api npm run start:dev
 ```
 
 Services:
-- `nestjs-api` — NestJS API, port `3000`
+- `nestjs-api` — NestJS API, port `3000` (container idles until `npm run start:dev` is run; image includes `ffmpeg`/`ffprobe`)
+- `video-worker` — video worker (`npm run start:worker:dev`, same image and code as the API); starts automatically and restarts unless stopped
 - `db` — PostgreSQL 17, port `5432`, database `streamtube`, user/password `streamtube`
+- `redis` — Redis 7 (BullMQ broker), port `6379`
+- `minio` — S3-compatible object storage (`cgr.dev/chainguard/minio`, MinIO built from the official source — `minio/minio` is no longer on Docker Hub), API `9000`, console `9001`, user `streamtube` / password `streamtube-secret`
+- `minio-init` — one-shot job that creates the private bucket `streamtube`
+- `mailpit` — SMTP capture, SMTP `1025`, web UI `8025`
 
 All verification and teardown commands run on the **host machine**:
 
@@ -62,11 +70,14 @@ docker compose down
 npm run start:dev                        # Dev server with hot-reload
 npm run build                            # Compile to dist/
 npm run start:prod                       # Run compiled build
+npm run start:worker:dev                 # Video worker via ts-node (what the video-worker service runs)
+npm run start:worker                     # Video worker from dist/ (node dist/worker)
+npm run openapi:export                   # Regenerate openapi.json
 
 npm test                                 # Unit tests
 npm run test:watch                       # Unit tests in watch mode
 npm run test:cov                         # Coverage report
-npm run test:e2e                         # End-to-end tests (always with --runInBand)
+npm run test:e2e                         # End-to-end tests (the script already passes --runInBand)
 
 npx tsc --noEmit                         # Type-check (required before declaring a task done)
 npm run lint                             # ESLint with auto-fix
@@ -88,7 +99,7 @@ Integration and e2e suites share a single test database. They **must** be run wi
 
 ```bash
 docker compose exec nestjs-api npm test -- --runInBand
-docker compose exec nestjs-api npm run test:e2e   # already configured
+docker compose exec nestjs-api npm run test:e2e   # --runInBand is in the script
 ```
 
 Parallel execution causes FK violations, deadlocks, and cross-suite contamination because suites truncate or seed shared tables concurrently.
@@ -159,3 +170,45 @@ NestJS with standard module structure. Source lives in `src/`, compiled output i
 ## REST Conventions
 
 This is a RESTful API. All endpoints must follow standard REST conventions — correct HTTP methods, proper status codes, plural resource nouns, and consistent URL structure. Details are enforced via rules on controller files.
+
+## Videos — Upload and Processing (Phase 03)
+
+Plan and decisions: `docs/phases/phase-03-videos/phase-03-videos.md`, `docs/decisions/technical-decisions-phase-03-videos.md`.
+
+### Modules
+
+- `src/storage/` — `StorageModule` / `StorageService`: S3 client (`@aws-sdk/client-s3`) for MinIO/S3 — multipart (`createMultipartUpload`, `presignUploadParts`, `listParts`, `completeMultipartUpload`, `abortMultipartUpload`), `headObject`, `putObject`, `presignGetObject`. Two clients: internal (`S3_ENDPOINT`) for server calls, public (`S3_PUBLIC_ENDPOINT`) only to sign client URLs.
+- `src/videos/` — `VideosModule`: `Video` entity (table `videos`, many-to-one `Channel`), `VideosService` (draft pre-registration, resume/complete upload, enqueue, read/stream/download URLs, status transitions), `VideosController`, exceptions in `exceptions/video.exceptions.ts`, constants in `videos.constants.ts`.
+- `src/video-processing/` — `VideoProcessingModule`: `FfmpegService` (spawns `ffprobe`/`ffmpeg`, no shell), `probe.util.ts` (metadata + thumbnail timestamp), `VideoProcessingService` (probe → frame → thumbnail upload → `ready`), `VideoProcessingProcessor` (BullMQ consumer, failure policy).
+- `src/worker.ts` + `src/worker.module.ts` — worker entrypoint (`NestFactory.createApplicationContext`, no HTTP). Only `WorkerModule` provides the processor; the API never consumes jobs.
+- `src/root-modules.ts` — Config (Joi-validated), TypeORM and BullMQ root modules shared by `AppModule` and `WorkerModule`.
+
+### Endpoints (all require `Authorization: Bearer`; owner only — other users get `404 VIDEO_NOT_FOUND`)
+
+| Method | Path | Result |
+|--------|------|--------|
+| POST | `/videos` | `201` draft + presigned `PUT` URL per part (`filename`, `size_bytes` ≤ 10 GiB, `content_type`, optional `title`) |
+| GET | `/videos/{public_id}/upload` | `200` uploaded parts + fresh URLs for the missing ones (resume) |
+| POST | `/videos/{public_id}/upload/complete` | `202` `processing`; enqueues `process-video` (idempotent) |
+| GET | `/videos/{public_id}` | `200` video (status, duration, metadata, `thumbnail_url`) |
+| GET | `/videos/{public_id}/stream` | `302` to a presigned URL; the storage answers `Range` with `206` |
+| GET | `/videos/{public_id}/download` | `302` to a presigned URL with `Content-Disposition: attachment` |
+
+`VideosController` overrides the global throttler with 60 req/min per IP (the global `ThrottlerGuard` from `AuthModule` is 10 req/min on every route).
+
+### Flow and rules
+
+- Upload: the client `PUT`s each part directly to the storage — video bytes never pass through the API. Part size `UPLOAD_PART_SIZE_BYTES` (default 64 MiB, S3 minimum 5 MiB), limit `UPLOAD_MAX_SIZE_BYTES` (10 GiB).
+- Status: `draft` (upload open) → `processing` (upload completed, job queued) → `ready` | `failed` (`processing_error`). Transitions are conditional `UPDATE ... WHERE status = ...`.
+- Queue: BullMQ queue `video-processing`, job `process-video` `{ videoId }`, `jobId = videoId` (dedupe), `VIDEO_PROCESSING_ATTEMPTS` (3) with exponential `VIDEO_PROCESSING_BACKOFF_MS`. Invalid media (no video stream / no duration) fails immediately (`UnrecoverableError`); other errors retry and mark `failed` only on the last attempt.
+- Storage keys: `videos/{videoId}/source` and `videos/{videoId}/thumbnail.jpg` in bucket `S3_BUCKET` (`streamtube`).
+- Unique URL: `public_id` = 11-char base64url (8 random bytes), unique column, regenerated on collision.
+- Env vars: `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET`, `REDIS_HOST`, `REDIS_PORT`, `QUEUE_PREFIX`, `UPLOAD_MAX_SIZE_BYTES`, `UPLOAD_PART_SIZE_BYTES`, `UPLOAD_URL_EXPIRATION_SECONDS`, `STREAM_URL_EXPIRATION_SECONDS`, `VIDEO_PROCESSING_ATTEMPTS`, `VIDEO_PROCESSING_BACKOFF_MS` (see `.env.example`).
+- `@nestjs/bullmq` stays on `^11` — the 12.x line is ESM-only and does not load under Jest in this CommonJS project.
+
+### Testing infrastructure
+
+- Storage, queue and FFmpeg are real in integration/e2e tests (MinIO, Redis, the container's `ffmpeg`) — see `testing-guide-nestjs-project` → `references/external-systems.md`.
+- `src/test/setup-test-env.ts` (Jest `setupFiles`): BullMQ prefix `streamtube-test` (isolated from the `video-worker` service), `S3_PUBLIC_ENDPOINT` = internal endpoint, 5 MiB parts.
+- Helpers: `src/test/test-entities.ts` (`ALL_ENTITIES` for test DataSources), `src/test/video-fixture.ts` (FFmpeg-generated fixtures), `src/test/presigned-upload.ts`, `src/test/video-test-data.ts`, `test/helpers/video-e2e.ts` (app bootstrap + confirmed user).
+- E2E specs for the video endpoints live in `specs/*.plan.md` (generated by `/plan-test-specs`).

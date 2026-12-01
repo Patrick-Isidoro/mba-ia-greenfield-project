@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
-**Status:** in_progress
-**SIs:** 14/15 completed
+**Status:** completed
+**SIs:** 15/15 completed
 
 ### SI-03.1 — Remediação da base herdada: lint, teste de migrations e Jest que não encerra
 - **Status:** completed
@@ -114,6 +114,13 @@
   - O worker do teste roda in-process com o prefixo `streamtube-test`; o `video-worker` do Compose (prefixo `streamtube`) é exercitado no smoke da verificação final.
 
 ### SI-03.15 — Documentação: OpenAPI, guia de testes e CLAUDE.md
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 11/11 (src/openapi-export.integration-spec.ts, +2 casos de vídeo); verificação final: 252/252 unit+integration, 72/72 e2e, tsc exit 0, lint exit 0 (0 erros, 42 warnings), build exit 0 (dist/main.js + dist/worker.js)
+- **Observations:** 
+  - `openapi.json` regenerado com as 6 rotas `/videos`; o diff só acrescenta linhas. O `src/metadata.ts` é um stub (no caminho `tsc` o plugin injeta metadados nas classes), então não há o que regenerar.
+  - Follow-up fora de escopo (pré-existente): `npm run openapi:export` roda via `ts-node` sem o plugin do Swagger, então os DTOs de request saem com `properties: {}` — já era assim nos 6 DTOs da Fase 02; o `InitiateUploadDto` herda a mesma limitação. Os DTOs de resposta de vídeo usam `@ApiProperty` explícito e saem completos.
+  - Guia de testes atualizado (resolução do ICC-1): seções Object Storage (MinIO real), Message Queue (BullMQ/Redis com prefixo de teste) e FFmpeg em `references/external-systems.md`, além do checklist do `SKILL.md` e de `artifacts/services.md`. Como o `SKILL.md` é fonte rastreada no `context.md`, um `/plan-validate 03` futuro vai pedir para regenerar o contexto, o que é esperado após a fase.
+  - CLAUDE.md raiz: fila = BullMQ/Redis, papéis de storage e worker, exceção do `S3_PUBLIC_ENDPOINT` na regra de Docker Networking; corrigidas duas afirmações já falsas antes da fase ("módulo de comments" e "next-frontend not yet initialized"). `nestjs-project/CLAUDE.md`: serviços do Compose, comandos do worker e seção de vídeos (módulos, endpoints, fluxo, variáveis, infraestrutura de teste). Os 17 caminhos citados foram conferidos por script.
+  - `api.http`: fluxo de vídeo (início, retomada, conclusão, consulta, stream, download).
+  - Smoke do `video-worker` do Compose (prefixo `streamtube`, fora dos testes): vídeo `processing` gravado no banco + fonte no MinIO + job publicado → o container processou e deixou `ready` (4 s, 640x360 h264, 25 fps, thumbnail). Dados do smoke removidos depois.
+  - Follow-up fora de escopo (pré-existente): a FK `channels.user_id → users` não tem `ON DELETE CASCADE`, então remover um usuário exige remover o canal antes.
