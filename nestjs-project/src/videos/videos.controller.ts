@@ -2,10 +2,12 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
   Post,
+  Redirect,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -19,6 +21,7 @@ import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
 import { InitiateUploadDto } from './dto/initiate-upload.dto';
+import { VideoResponseDto } from './dto/video-response.dto';
 import {
   UploadStatusResponseDto,
   VideoStatusResponseDto,
@@ -27,6 +30,7 @@ import {
 import {
   toUploadStatusResponse,
   toVideoStatusResponse,
+  toVideoResponse,
   toVideoUploadResponse,
 } from './videos.mapper';
 import { VideosService } from './videos.service';
@@ -152,5 +156,99 @@ export class VideosController {
     return toVideoStatusResponse(
       await this.videosService.completeUpload(user.sub, publicId),
     );
+  }
+
+  @Get(':publicId')
+  @ApiOperation({
+    summary: 'Get a video by its unique URL id',
+    description:
+      'Owner only in this phase (public access comes with publishing).',
+  })
+  @ApiResponse({ status: 200, description: 'Video', type: VideoResponseDto })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'VIDEO_NOT_FOUND',
+    schema: errorSchema,
+  })
+  async getVideo(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<VideoResponseDto> {
+    return toVideoResponse(
+      await this.videosService.getDetails(user.sub, publicId),
+    );
+  }
+
+  @Get(':publicId/stream')
+  @Redirect()
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Stream a ready video',
+    description:
+      'Redirects (302) to a short-lived presigned URL; the storage serves Range requests with 206 Partial Content.',
+  })
+  @ApiResponse({ status: 302, description: 'Location: presigned stream URL' })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'VIDEO_NOT_FOUND',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'VIDEO_NOT_READY',
+    schema: errorSchema,
+  })
+  async streamVideo(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<{ url: string; statusCode: number }> {
+    return {
+      url: await this.videosService.getStreamUrl(user.sub, publicId),
+      statusCode: HttpStatus.FOUND,
+    };
+  }
+
+  @Get(':publicId/download')
+  @Redirect()
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Download the original video file',
+    description:
+      'Redirects (302) to a short-lived presigned URL served as an attachment with the original filename.',
+  })
+  @ApiResponse({ status: 302, description: 'Location: presigned download URL' })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'VIDEO_NOT_FOUND',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'VIDEO_NOT_READY',
+    schema: errorSchema,
+  })
+  async downloadVideo(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<{ url: string; statusCode: number }> {
+    return {
+      url: await this.videosService.getDownloadUrl(user.sub, publicId),
+      statusCode: HttpStatus.FOUND,
+    };
   }
 }

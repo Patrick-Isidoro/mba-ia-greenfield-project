@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 12/15 completed
+**SIs:** 13/15 completed
 
 ### SI-03.1 — Remediação da base herdada: lint, teste de migrations e Jest que não encerra
 - **Status:** completed
@@ -101,9 +101,10 @@
   - Thumbnail, stream e download usam o mesmo TTL (`STREAM_URL_EXPIRATION_SECONDS`) e o cliente público (`S3_PUBLIC_ENDPOINT`).
 
 ### SI-03.13 — Endpoints GET /videos/{public_id}, /stream e /download
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 6/6 e2e (test/videos-read.e2e-spec.ts, gerado da spec videos-stream.plan.md); regressão: 250/250 unit+integration, 70/70 e2e, lint exit 0
+- **Observations:** 
+  - `/stream` e `/download` usam `@Redirect()` com URL dinâmica (302) + `@Header('Cache-Control', 'no-store')`; o e2e segue o `Location` até o MinIO e confirma 206 com `Content-Range` e o anexo com o nome original.
 
 ### SI-03.14 — Pipeline ponta a ponta: upload → processamento → streaming
 - **Status:** pending
