@@ -1,0 +1,83 @@
+# phase-03-videos — Progress
+
+**Status:** in_progress
+**SIs:** 1/15 completed
+
+### SI-03.1 — Remediação da base herdada: lint, teste de migrations e Jest que não encerra
+- **Status:** completed
+- **Tests:** 144/144 unit+integration (src/database/migrations.integration-spec.ts 2/2), 52/52 e2e; npm run lint exit 0 (0 errors, 38 warnings); tsc exit 0
+- **Observations:** 
+  - Lint: código de produção corrigido de verdade (`channels.service.ts` sem `as any`; `create-test-data-source.ts` sem `Function`); em testes, removidos imports/variáveis sem uso e mocks `async` sem `await`, e `src/test/mailpit.ts` ganhou tipos.
+  - Lint: as regras `no-unsafe-*` e `unbound-method` ficaram desligadas só para `*.spec.ts`/`*.integration-spec.ts`/`*.e2e-spec.ts` em `eslint.config.mjs` — disparavam por tipagem das libs (`res.body` do supertest e `expect.any()` são `any`; `expect(mock.fn)` é o idioma do Jest). Produção mantém o conjunto completo.
+  - Jest que não encerrava: a causa era o próprio `migrations.integration-spec.ts`. O `afterAll` falhava em `runMigrations` (enum já existente), `dataSource.destroy()` não rodava e a conexão com o Postgres ficava aberta. O `--detectOpenHandles` apontava `CustomGC` do `@css-inline` (falso positivo). Corrigido dropando os tipos enum gerenciados; os DROP também passaram a ser sequenciais (eliminam o aviso de `client.query()` concorrente do pg).
+  - Ambiente local: `.env` sem `MAIL_FROM` (o valor com `<>` do `.env.example` quebra o Compose, como o CLAUDE.md já alerta) e override local de porta do Mailpit (1025 ocupada no host) via `compose.local.yaml` fora do git.
+
+### SI-03.2 — Infraestrutura: Redis, MinIO, FFmpeg e configuração da fase
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.3 — StorageModule: cliente S3 e URLs pré-assinadas
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.4 — Entidade Video e migration CreateVideos
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.5 — Pré-cadastro do rascunho e início do upload multipart
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.6 — Endpoint POST /videos
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.7 — Retomada e conclusão do upload com enfileiramento do processamento
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.8 — Endpoints GET /videos/{public_id}/upload e POST /videos/{public_id}/upload/complete
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.9 — FfmpegService: ffprobe e extração de frame
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.10 — VideoProcessingService: metadados, thumbnail e transição para ready
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.11 — Worker: processor BullMQ, WorkerModule, entrypoint e serviço no Compose
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.12 — Leitura, streaming e download no VideosService
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.13 — Endpoints GET /videos/{public_id}, /stream e /download
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.14 — Pipeline ponta a ponta: upload → processamento → streaming
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.15 — Documentação: OpenAPI, guia de testes e CLAUDE.md
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
