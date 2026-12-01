@@ -1,11 +1,11 @@
 ---
 kind: phase
 name: phase-03-videos
-status: dirty
+status: clean
 issue_count: 0
 sources_mtime:
-  docs/phases/phase-03-videos/context.md: "2026-11-30 21:44:49.964926082 -0300"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-11-30 21:41:34.154828140 -0300"
+  docs/phases/phase-03-videos/context.md: "2026-11-30 21:53:02.962155690 -0300"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-11-30 21:53:02.913342215 -0300"
 issues:
   - id: AMB-1
     status: resolved
