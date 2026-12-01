@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 7/15 completed
+**SIs:** 8/15 completed
 
 ### SI-03.1 — Remediação da base herdada: lint, teste de migrations e Jest que não encerra
 - **Status:** completed
@@ -63,9 +63,10 @@
   - DTOs de resposta de status/conclusão: reaproveitam `VideoUploadResponseDto`/`UploadSessionDto` do SI-03.6 (com `uploaded_parts` opcional); a resposta 202 da conclusão ganha DTO próprio no SI-03.8, junto com o controller.
 
 ### SI-03.8 — Endpoints GET /videos/{public_id}/upload e POST /videos/{public_id}/upload/complete
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 6/6 e2e (test/videos-upload.e2e-spec.ts, gerado da spec videos-upload-complete.plan.md); regressão: 207/207 unit+integration, 64/64 e2e, lint exit 0
+- **Observations:** 
+  - Respostas seguem o contrato à risca: retomada = `{ id, public_id, status, upload }` (`UploadStatusResponseDto`, sem `title`), conclusão = `{ id, public_id, status }` (`VideoStatusResponseDto`).
 
 ### SI-03.9 — FfmpegService: ffprobe e extração de frame
 - **Status:** pending

@@ -60,3 +60,28 @@ export class VideoUploadResponseDto {
   @ApiProperty({ type: UploadSessionDto })
   upload: UploadSessionDto;
 }
+
+export class UploadStatusResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ example: 'dQw4w9WgXcQ' })
+  public_id: string;
+
+  @ApiProperty({ enum: Object.values(VIDEO_STATUS), example: 'draft' })
+  status: VideoStatus;
+
+  @ApiProperty({ type: UploadSessionDto })
+  upload: UploadSessionDto;
+}
+
+export class VideoStatusResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ example: 'dQw4w9WgXcQ' })
+  public_id: string;
+
+  @ApiProperty({ enum: Object.values(VIDEO_STATUS), example: 'processing' })
+  status: VideoStatus;
+}

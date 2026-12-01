@@ -1,5 +1,10 @@
-import type { UploadSessionDto } from './dto/upload-session-response.dto';
-import type { VideoUploadResponseDto } from './dto/upload-session-response.dto';
+import type {
+  UploadSessionDto,
+  UploadStatusResponseDto,
+  VideoStatusResponseDto,
+  VideoUploadResponseDto,
+} from './dto/upload-session-response.dto';
+import type { Video } from './entities/video.entity';
 import type { UploadSession, VideoUpload } from './videos.types';
 
 /** Maps domain results to the snake_case HTTP contract (### API Contracts). */
@@ -29,4 +34,20 @@ export function toVideoUploadResponse({
     status: video.status,
     upload: toUploadSessionDto(upload),
   };
+}
+
+export function toUploadStatusResponse({
+  video,
+  upload,
+}: VideoUpload): UploadStatusResponseDto {
+  return {
+    id: video.id,
+    public_id: video.public_id,
+    status: video.status,
+    upload: toUploadSessionDto(upload),
+  };
+}
+
+export function toVideoStatusResponse(video: Video): VideoStatusResponseDto {
+  return { id: video.id, public_id: video.public_id, status: video.status };
 }
