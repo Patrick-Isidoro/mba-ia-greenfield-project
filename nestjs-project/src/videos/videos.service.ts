@@ -10,7 +10,7 @@ import { isPgUniqueViolationOnColumn } from '../common/database/pg-errors';
 import videoConfig from '../config/video.config';
 import { StorageService } from '../storage/storage.service';
 import { InitiateUploadDto } from './dto/initiate-upload.dto';
-import { Video } from './entities/video.entity';
+import { Video, type VideoMetadata } from './entities/video.entity';
 import {
   ChannelNotFoundException,
   UploadIncompleteException,
@@ -36,6 +36,7 @@ const PUBLIC_ID_COLUMN = 'public_id';
 const MAX_PUBLIC_ID_ATTEMPTS = 5;
 const ONE_DAY_SECONDS = 86400;
 const ONE_WEEK_SECONDS = 604800;
+const PROCESSING_ERROR_MAX_LENGTH = 1000;
 
 @Injectable()
 export class VideosService {
@@ -182,6 +183,48 @@ export class VideosService {
 
     await this.enqueueProcessing(video.id);
     return { ...video, status: VIDEO_STATUS.PROCESSING, upload_id: null };
+  }
+
+  /** Used by the worker: any channel, may return null. */
+  async findForProcessing(videoId: string): Promise<Video | null> {
+    return this.videoRepository.findOne({ where: { id: videoId } });
+  }
+
+  /**
+   * `processing → ready` (phase-03-videos/TD-11). Conditional, so a duplicate
+   * delivery cannot overwrite a finished video. Returns whether it applied.
+   */
+  async markReady(
+    videoId: string,
+    result: {
+      durationSeconds: number;
+      metadata: VideoMetadata;
+      thumbnailKey: string;
+    },
+  ): Promise<boolean> {
+    const { affected } = await this.videoRepository.update(
+      { id: videoId, status: VIDEO_STATUS.PROCESSING },
+      {
+        status: VIDEO_STATUS.READY,
+        duration_seconds: result.durationSeconds,
+        metadata: result.metadata,
+        thumbnail_key: result.thumbnailKey,
+        processing_error: null,
+      },
+    );
+    return Boolean(affected);
+  }
+
+  /** `processing → failed` with the reason (phase-03-videos/TD-11). */
+  async markFailed(videoId: string, message: string): Promise<boolean> {
+    const { affected } = await this.videoRepository.update(
+      { id: videoId, status: VIDEO_STATUS.PROCESSING },
+      {
+        status: VIDEO_STATUS.FAILED,
+        processing_error: message.slice(0, PROCESSING_ERROR_MAX_LENGTH),
+      },
+    );
+    return Boolean(affected);
   }
 
   /** Owner-only lookup (phase-03-videos/TD-13): other channels get 404. */

@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 9/15 completed
+**SIs:** 10/15 completed
 
 ### SI-03.1 — Remediação da base herdada: lint, teste de migrations e Jest que não encerra
 - **Status:** completed
@@ -77,9 +77,12 @@
   - Constantes de execução (timeout de 10 min por execução, largura 1280, posição de 10%) em `video-processing.constants.ts`.
 
 ### SI-03.10 — VideoProcessingService: metadados, thumbnail e transição para ready
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** SI: video-processing.service.spec.ts 8, video-processing.service.integration-spec.ts 4, videos.service.integration-spec.ts +3 (escopo src/video-processing + src/videos: 71/71); regressão: 234/234 unit+integration, 64/64 e2e, lint exit 0
+- **Observations:** 
+  - `markReady`/`markFailed` devolvem `boolean` (se a transição condicional aplicou), para o worker saber quando uma entrega duplicada não teve efeito.
+  - `processing_error` truncado em 1000 caracteres no `markFailed`.
+  - A URL interna que o FFmpeg usa para ler a fonte tem o TTL de `STREAM_URL_EXPIRATION_SECONDS` (1h por padrão), o mesmo teto do timeout por execução (10 min) com folga.
 
 ### SI-03.11 — Worker: processor BullMQ, WorkerModule, entrypoint e serviço no Compose
 - **Status:** pending

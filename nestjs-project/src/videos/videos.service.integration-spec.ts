@@ -17,7 +17,7 @@ import {
 } from '../test/create-test-data-source';
 import { putToPresignedUrl } from '../test/presigned-upload';
 import { ALL_ENTITIES } from '../test/test-entities';
-import { createUserWithChannel } from '../test/video-test-data';
+import { createUserWithChannel, createVideoRow } from '../test/video-test-data';
 import { Video } from './entities/video.entity';
 import {
   UploadIncompleteException,
@@ -295,6 +295,60 @@ describe('VideosService (integration — DB + MinIO + Redis)', () => {
       await expect(
         service.completeUpload(other.user.id, started.video.public_id),
       ).rejects.toBeInstanceOf(VideoNotFoundException);
+    });
+  });
+
+  describe('status transitions (worker)', () => {
+    const result = {
+      durationSeconds: 12.5,
+      metadata: {
+        width: 640,
+        height: 360,
+        video_codec: 'h264',
+        audio_codec: null,
+        format_name: 'mp4',
+        bit_rate: 800000,
+        frame_rate: 25,
+      },
+      thumbnailKey: 'videos/x/thumbnail.jpg',
+    };
+
+    it('markReady moves a processing video to ready with its metadata', async () => {
+      const { channel } = await createUserWithChannel(dataSource);
+      const video = await createVideoRow(dataSource, channel);
+
+      expect(await service.markReady(video.id, result)).toBe(true);
+
+      const row = await videoRepository.findOneByOrFail({ id: video.id });
+      expect(row).toMatchObject({
+        status: 'ready',
+        duration_seconds: 12.5,
+        metadata: result.metadata,
+        thumbnail_key: 'videos/x/thumbnail.jpg',
+      });
+    });
+
+    it('markReady does not touch a video that is not processing', async () => {
+      const { channel } = await createUserWithChannel(dataSource);
+      const video = await createVideoRow(dataSource, channel, {
+        status: 'failed',
+      });
+
+      expect(await service.markReady(video.id, result)).toBe(false);
+      expect(
+        (await videoRepository.findOneByOrFail({ id: video.id })).status,
+      ).toBe('failed');
+    });
+
+    it('markFailed records the reason', async () => {
+      const { channel } = await createUserWithChannel(dataSource);
+      const video = await createVideoRow(dataSource, channel);
+
+      expect(await service.markFailed(video.id, 'ffprobe failed')).toBe(true);
+
+      const row = await videoRepository.findOneByOrFail({ id: video.id });
+      expect(row.status).toBe('failed');
+      expect(row.processing_error).toBe('ffprobe failed');
     });
   });
 });
