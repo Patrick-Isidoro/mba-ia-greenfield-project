@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 8/15 completed
+**SIs:** 9/15 completed
 
 ### SI-03.1 — Remediação da base herdada: lint, teste de migrations e Jest que não encerra
 - **Status:** completed
@@ -69,9 +69,12 @@
   - Respostas seguem o contrato à risca: retomada = `{ id, public_id, status, upload }` (`UploadStatusResponseDto`, sem `title`), conclusão = `{ id, public_id, status }` (`VideoStatusResponseDto`).
 
 ### SI-03.9 — FfmpegService: ffprobe e extração de frame
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 12/12 (probe.util.spec.ts 8, ffmpeg.service.integration-spec.ts 4 — FFmpeg 5.1.9 real); regressão: 219/219 unit+integration, lint exit 0 (SI sem mudança em código usado pelos e2e)
+- **Observations:** 
+  - `parseProbe` ignora streams de vídeo com `disposition.attached_pic` (capa embutida em arquivos de áudio), para áudio com capa não passar como vídeo.
+  - Exceções do worker (`InvalidMediaException`, `MediaToolException`) estendem `Error`, não `DomainException`: nunca chegam à camada HTTP; o processor as converte no resultado do job.
+  - Constantes de execução (timeout de 10 min por execução, largura 1280, posição de 10%) em `video-processing.constants.ts`.
 
 ### SI-03.10 — VideoProcessingService: metadados, thumbnail e transição para ready
 - **Status:** pending
