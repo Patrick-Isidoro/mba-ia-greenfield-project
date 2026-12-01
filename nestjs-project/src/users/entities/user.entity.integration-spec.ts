@@ -6,7 +6,6 @@ import {
 import { User } from './user.entity';
 import { ALL_ENTITIES } from '../../test/test-entities';
 
-
 describe('User entity (integration)', () => {
   let dataSource: DataSource;
   let userRepository: Repository<User>;

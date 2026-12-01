@@ -1,10 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { createTestDataSource } from '../test/create-test-data-source';
-import { Channel } from './entities/channel.entity';
 import { ChannelsModule } from './channels.module';
 import { ALL_ENTITIES } from '../test/test-entities';
-
 
 describe('ChannelsModule', () => {
   it('should compile with TypeOrmModule.forFeature([Channel]) and ChannelsService', async () => {

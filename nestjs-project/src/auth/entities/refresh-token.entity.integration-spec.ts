@@ -7,7 +7,6 @@ import {
 import { RefreshToken } from './refresh-token.entity';
 import { ALL_ENTITIES } from '../../test/test-entities';
 
-
 describe('RefreshToken entity (integration)', () => {
   let dataSource: DataSource;
   let userRepository: Repository<User>;

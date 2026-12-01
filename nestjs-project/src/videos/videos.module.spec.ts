@@ -1,4 +1,7 @@
 import { Test } from '@nestjs/testing';
+import { ConfigModule } from '@nestjs/config';
+import storageConfig from '../config/storage.config';
+import videoConfig from '../config/video.config';
 import { TypeOrmModule, getRepositoryToken } from '@nestjs/typeorm';
 import { createTestDataSource } from '../test/create-test-data-source';
 import { ALL_ENTITIES } from '../test/test-entities';
@@ -9,6 +12,10 @@ describe('VideosModule', () => {
   it('should compile and expose the Video repository', async () => {
     const module = await Test.createTestingModule({
       imports: [
+        ConfigModule.forRoot({
+          isGlobal: true,
+          load: [storageConfig, videoConfig],
+        }),
         TypeOrmModule.forRoot(createTestDataSource(ALL_ENTITIES).options),
         VideosModule,
       ],

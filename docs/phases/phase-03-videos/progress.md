@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 4/15 completed
+**SIs:** 5/15 completed
 
 ### SI-03.1 — Remediação da base herdada: lint, teste de migrations e Jest que não encerra
 - **Status:** completed
@@ -38,9 +38,13 @@
   - Teste de migrations: agora cobre 3 migrations e ganhou um caso de revert para `videos` (tabela + enum) além do de tokens.
 
 ### SI-03.5 — Pré-cadastro do rascunho e início do upload multipart
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** SI: 15 novos (videos.service.spec.ts 8, videos.service.integration-spec.ts 4, public-id.util.spec.ts 2, video-title.util.spec.ts 5 — total no escopo src/videos + src/channels: 54/54); regressão completa verde
+- **Observations:** 
+  - Detecção de unique violation do Postgres extraída de `channels.service.ts` para `src/common/database/pg-errors.ts` e reutilizada no `VideosService` (mesma regra, sem duplicação).
+  - Derivação do título isolada em `src/videos/video-title.util.ts` (com spec próprio), para manter o service enxuto; o plano previa só o util do `public_id`.
+  - O retry de colisão de `public_id` roda fora de transação (um `save` por tentativa), então a regra de SAVEPOINT de `typeorm-queries.md` não se aplica.
+  - Correção de resíduo do SI-03.4: import `Channel` sem uso em `channels.module.spec.ts` e linhas em branco duplas (Prettier) nos specs que passaram a usar `ALL_ENTITIES`.
 
 ### SI-03.6 — Endpoint POST /videos
 - **Status:** pending

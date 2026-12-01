@@ -9,7 +9,6 @@ import { User } from './entities/user.entity';
 import { UsersService } from './users.service';
 import { ALL_ENTITIES } from '../test/test-entities';
 
-
 describe('UsersService (integration)', () => {
   let dataSource: DataSource;
   let usersService: UsersService;

@@ -33,7 +33,6 @@ import {
 } from './entities/verification-token.entity';
 import { ALL_ENTITIES } from '../test/test-entities';
 
-
 async function createAuthTestModule(): Promise<TestingModule> {
   const ds = createTestDataSource(ALL_ENTITIES);
   return Test.createTestingModule({

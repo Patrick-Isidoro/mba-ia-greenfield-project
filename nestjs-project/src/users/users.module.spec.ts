@@ -4,7 +4,6 @@ import { createTestDataSource } from '../test/create-test-data-source';
 import { UsersModule } from './users.module';
 import { ALL_ENTITIES } from '../test/test-entities';
 
-
 describe('UsersModule', () => {
   it('should compile successfully', async () => {
     const module = await Test.createTestingModule({

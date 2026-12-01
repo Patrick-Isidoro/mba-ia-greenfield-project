@@ -8,7 +8,6 @@ import { createTestDataSource } from '../test/create-test-data-source';
 import { AuthModule } from './auth.module';
 import { ALL_ENTITIES } from '../test/test-entities';
 
-
 describe('AuthModule', () => {
   it('should compile successfully with JwtModule, TypeOrmModule, UsersModule, and MailModule', async () => {
     const module = await Test.createTestingModule({

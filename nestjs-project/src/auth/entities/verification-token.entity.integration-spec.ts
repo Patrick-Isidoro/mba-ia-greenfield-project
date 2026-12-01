@@ -10,7 +10,6 @@ import {
 } from './verification-token.entity';
 import { ALL_ENTITIES } from '../../test/test-entities';
 
-
 describe('VerificationToken entity (integration)', () => {
   let dataSource: DataSource;
   let userRepository: Repository<User>;
