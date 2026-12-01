@@ -1,7 +1,7 @@
 ---
 scope_type: phase
 related_phases: [3]
-status: pending
+status: decided
 date: 2026-11-30
 scope_description: "Backend foundation for video upload and processing: message queue, S3-compatible object storage usage, direct-to-storage multipart upload up to 10GB, draft pre-registration, FFmpeg worker (metadata + thumbnail), unique video URL, streaming/download delivery, status lifecycle and failure policy."
 ---
@@ -49,7 +49,8 @@ _Inputs consulted:_ `docs/project-plan.md` (Fase 03 + "Pontos de Atenção"), `d
 
 **Recommendation:** Option A (BullMQ on Redis) — official `@nestjs/bullmq` integration keeps the module/config pattern of phases 01–02, retries/backoff/dedupe cover the failure policy (TD-11) without custom code, and Redis materializes the "Message Queue" container of the architecture diagram as a real Compose service. The consistency gap of an external broker is handled by TD-12.
 
-**Decision:** _[pending]_
+**Decision:** A (BullMQ on Redis)
+**Libraries:** bullmq, @nestjs/bullmq
 
 ---
 
@@ -75,7 +76,11 @@ _Inputs consulted:_ `docs/project-plan.md` (Fase 03 + "Pontos de Atenção"), `d
 
 **Recommendation:** Option A (AWS SDK v3) — it is the only option that presigns `UploadPart`, enabling the direct-to-storage multipart protocol, and keeps production S3 a configuration change. Presigned URLs must be signed with the host the *client* will call (public endpoint), so the API keeps a second client configured with the public endpoint for presigning, while server-side calls use the internal Compose host (`minio`).
 
-**Decision:** _[pending]_
+**Decision:** A (AWS SDK v3)
+**Libraries:** @aws-sdk/client-s3, @aws-sdk/s3-request-presigner
+
+**Revisions:**
+- 2026-11-30 — Endpoints split into `S3_ENDPOINT=http://minio:9000` (server-side calls, Compose service name) and `S3_PUBLIC_ENDPOINT=http://localhost:9000` (used only to sign URLs handed to clients); documented as the single exception to the Docker Networking rule in CLAUDE.md. Rationale: resolves AMB-4 (browser cannot resolve the `minio` service name).
 
 ---
 
@@ -106,7 +111,7 @@ _Inputs consulted:_ `docs/project-plan.md` (Fase 03 + "Pontos de Atenção"), `d
 
 **Recommendation:** Option A — one private bucket with a `videos/{videoId}/` prefix keeps provisioning trivial, avoids exposing draft assets before Phase 04 defines visibility, and gives a single prefix per video for future lifecycle/cost rules.
 
-**Decision:** _[pending]_
+**Decision:** A (Single private bucket, per-video prefix)
 
 ---
 
@@ -142,7 +147,7 @@ _Inputs consulted:_ `docs/project-plan.md` (Fase 03 + "Pontos de Atenção"), `d
 
 **Recommendation:** Option C (S3 multipart with presigned part URLs) — it is the only option that keeps every byte out of the API *and* supports both 10GB and resume, using a native storage feature with no extra server; the client complexity is the cost of the "sem travar" requirement.
 
-**Decision:** _[pending]_
+**Decision:** C (S3 multipart upload with presigned part URLs)
 
 ---
 
@@ -173,7 +178,7 @@ _Inputs consulted:_ `docs/project-plan.md` (Fase 03 + "Pontos de Atenção"), `d
 
 **Recommendation:** Option A — server-defined sizing keeps the client loop trivial and the API call count constant (initiate + complete, plus resume when needed), and env-configurable part size makes the real multipart flow testable with small fixtures.
 
-**Decision:** _[pending]_
+**Decision:** A (Server-defined part size, all part URLs at initiation)
 
 ---
 
@@ -204,7 +209,10 @@ _Inputs consulted:_ `docs/project-plan.md` (Fase 03 + "Pontos de Atenção"), `d
 
 **Recommendation:** Option A — the draft row already carries ownership and status, so storing the multipart session on it gives atomic pre-registration with the least schema and no cross-store consistency issue.
 
-**Decision:** _[pending]_
+**Decision:** A (Upload session stored on the `videos` row)
+
+**Revisions:**
+- 2026-11-30 — Title is optional in the initiate request; when absent it falls back to the original filename without extension (full editing stays in Phase 04). Rationale: resolves AMB-2 (data collected at pre-registration).
 
 ---
 
@@ -235,7 +243,7 @@ _Inputs consulted:_ `docs/project-plan.md` (Fase 03 + "Pontos de Atenção"), `d
 
 **Recommendation:** Option A — a separate container satisfies the architecture and isolates FFmpeg load from the API while reusing the existing NestJS modules, entities and test infrastructure instead of duplicating them.
 
-**Decision:** _[pending]_
+**Decision:** A (Separate container, second entrypoint of the same codebase)
 
 ---
 
@@ -271,7 +279,8 @@ _Inputs consulted:_ `docs/project-plan.md` (Fase 03 + "Pontos de Atenção"), `d
 
 **Recommendation:** Option A — spawning the OS-installed `ffprobe`/`ffmpeg` against a presigned URL avoids both a deprecated wrapper and copying 10GB per job, and the frame at 10% of the duration gives a representative thumbnail.
 
-**Decision:** _[pending]_
+**Decision:** A (System ffprobe/ffmpeg via child_process over a presigned URL)
+**Libraries:** ffmpeg
 
 ---
 
@@ -307,7 +316,7 @@ _Inputs consulted:_ `docs/project-plan.md` (Fase 03 + "Pontos de Atenção"), `d
 
 **Recommendation:** Option B — an 11-char random base64url id is short, opaque and conflict-free under a DB unique constraint, with no dependency and no coupling to the editable title.
 
-**Decision:** _[pending]_
+**Decision:** B (Random 11-character base64url public id)
 
 ---
 
@@ -338,7 +347,7 @@ _Inputs consulted:_ `docs/project-plan.md` (Fase 03 + "Pontos de Atenção"), `d
 
 **Recommendation:** Option B — redirecting to presigned URLs follows the documented architecture, keeps multi-GB transfers out of the API (consistent with TD-04), and lets the storage serve `206 Partial Content`; the TTL bounds URL leakage.
 
-**Decision:** _[pending]_
+**Decision:** B (302 redirect to short-lived presigned GET URL)
 
 ---
 
@@ -367,7 +376,7 @@ _Inputs consulted:_ `docs/project-plan.md` (Fase 03 + "Pontos de Atenção"), `d
 
 **Recommendation:** Option A — four states cover the required "rascunho → processando → pronto/erro" cycle with one column, BullMQ retries absorb transient failures, and `failed` + `processing_error` makes permanent failures observable in the database.
 
-**Decision:** _[pending]_
+**Decision:** A (`draft → processing → ready | failed` + BullMQ retries)
 
 ---
 
@@ -397,7 +406,7 @@ _Inputs consulted:_ `docs/project-plan.md` (Fase 03 + "Pontos de Atenção"), `d
 
 **Recommendation:** Option A — deterministic `jobId` + idempotent completion closes the gap with no new infrastructure; the outbox's guarantees are not worth a second queue at this stage.
 
-**Decision:** _[pending]_
+**Decision:** A (Commit, then enqueue with deterministic `jobId`; idempotent completion)
 
 ---
 
@@ -426,7 +435,7 @@ _Inputs consulted:_ `docs/project-plan.md` (Fase 03 + "Pontos de Atenção"), `d
 
 **Recommendation:** Option A — owner-only access keeps Phase 03 inside its boundary (visibility and anonymous viewing belong to Phases 04 and 05) and never exposes drafts; access widens later by changing the authorization check, not the URL.
 
-**Decision:** _[pending]_
+**Decision:** A (Owner-only)
 
 ---
 
@@ -455,7 +464,7 @@ _Inputs consulted:_ `docs/project-plan.md` (Fase 03 + "Pontos de Atenção"), `d
 
 **Recommendation:** Option C — a controller-scoped `@Throttle` override keeps abuse protection with a limit sized for upload + polling + redirects, using the throttler already in the stack.
 
-**Decision:** _[pending]_
+**Decision:** C (Controller-level `@Throttle` override)
 
 ---
 
@@ -484,7 +493,7 @@ _Inputs consulted:_ `docs/project-plan.md` (Fase 03 + "Pontos de Atenção"), `d
 
 **Recommendation:** Option A — the phase's risk lies in the storage protocol, queue and FFmpeg integration, which only real services exercise; the testing guide's storage section must be updated to match.
 
-**Decision:** _[pending]_
+**Decision:** A (Real MinIO + Redis + FFmpeg from Compose)
 
 ---
 
@@ -492,18 +501,18 @@ _Inputs consulted:_ `docs/project-plan.md` (Fase 03 + "Pontos de Atenção"), `d
 
 | ID | Scope | Decision | Recommendation | Choice |
 |----|-------|----------|---------------|--------|
-| TD-01 | Backend | Message Queue Technology | BullMQ on Redis | _[pending]_ |
-| TD-02 | Backend | Object Storage Client Library | AWS SDK v3 | _[pending]_ |
-| TD-03 | Backend | Bucket and Object Key Layout | Single private bucket, per-video prefix | _[pending]_ |
-| TD-04 | Cross-layer | Large File Upload Protocol | S3 multipart with presigned part URLs | _[pending]_ |
-| TD-05 | Cross-layer | Upload Limits and Part Sizing Policy | Server-defined part size, all URLs at initiation | _[pending]_ |
-| TD-06 | Backend | Draft Pre-registration and Upload Session State | Session on the `videos` row | _[pending]_ |
-| TD-07 | Backend | Video Worker Runtime | Separate container, same codebase | _[pending]_ |
-| TD-08 | Backend | Metadata Extraction and Thumbnail Generation | System ffprobe/ffmpeg over presigned URL | _[pending]_ |
-| TD-09 | Cross-layer | Unique Video URL Identifier | 11-char random base64url `public_id` | _[pending]_ |
-| TD-10 | Cross-layer | Streaming and Download Delivery | 302 to presigned GET URL | _[pending]_ |
-| TD-11 | Cross-layer | Video Status Lifecycle and Failure Policy | `draft → processing → ready \| failed` + retries | _[pending]_ |
-| TD-12 | Backend | Job Publication Consistency | Commit, then enqueue with `jobId`; idempotent completion | _[pending]_ |
-| TD-13 | Cross-layer | Access Policy for Video Endpoints | Owner-only | _[pending]_ |
-| TD-14 | Backend | Rate Limiting on Video Endpoints | Controller-level `@Throttle` override | _[pending]_ |
-| TD-15 | Backend | Object Storage and Queue Strategy in Tests | Real MinIO + Redis + FFmpeg | _[pending]_ |
+| TD-01 | Backend | Message Queue Technology | BullMQ on Redis | A (BullMQ on Redis) |
+| TD-02 | Backend | Object Storage Client Library | AWS SDK v3 | A (AWS SDK v3) |
+| TD-03 | Backend | Bucket and Object Key Layout | Single private bucket, per-video prefix | A (Single private bucket, per-video prefix) |
+| TD-04 | Cross-layer | Large File Upload Protocol | S3 multipart with presigned part URLs | C (S3 multipart upload with presigned part URLs) |
+| TD-05 | Cross-layer | Upload Limits and Part Sizing Policy | Server-defined part size, all URLs at initiation | A (Server-defined part size, all part URLs at initiation) |
+| TD-06 | Backend | Draft Pre-registration and Upload Session State | Session on the `videos` row | A (Upload session stored on the `videos` row) |
+| TD-07 | Backend | Video Worker Runtime | Separate container, same codebase | A (Separate container, second entrypoint of the same codebase) |
+| TD-08 | Backend | Metadata Extraction and Thumbnail Generation | System ffprobe/ffmpeg over presigned URL | A (System ffprobe/ffmpeg via child_process over a presigned URL) |
+| TD-09 | Cross-layer | Unique Video URL Identifier | 11-char random base64url `public_id` | B (Random 11-character base64url public id) |
+| TD-10 | Cross-layer | Streaming and Download Delivery | 302 to presigned GET URL | B (302 redirect to short-lived presigned GET URL) |
+| TD-11 | Cross-layer | Video Status Lifecycle and Failure Policy | `draft → processing → ready \| failed` + retries | A (`draft → processing → ready \| failed` + BullMQ retries) |
+| TD-12 | Backend | Job Publication Consistency | Commit, then enqueue with `jobId`; idempotent completion | A (Commit, then enqueue with deterministic `jobId`; idempotent completion) |
+| TD-13 | Cross-layer | Access Policy for Video Endpoints | Owner-only | A (Owner-only) |
+| TD-14 | Backend | Rate Limiting on Video Endpoints | Controller-level `@Throttle` override | C (Controller-level `@Throttle` override) |
+| TD-15 | Backend | Object Storage and Queue Strategy in Tests | Real MinIO + Redis + FFmpeg | A (Real MinIO + Redis + FFmpeg from Compose) |

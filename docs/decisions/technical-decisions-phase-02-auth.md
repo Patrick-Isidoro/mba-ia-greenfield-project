@@ -238,6 +238,9 @@ _Subprojects in scope:_
 
 **Decision:** A (@nestjs/throttler)
 
+**Revisions:**
+- 2026-11-30 — `ThrottlerGuard` is registered as `APP_GUARD`, which NestJS applies globally: the effective policy is 10 req/min per IP on every route (opt-out via `@SkipThrottle()`), not auth-only. Kept as is; video routes override it per controller (see phase-03-videos/TD-14). Rationale: resolves phase-03-videos ICC-2 (documented behavior drifted from the implementation).
+
 ---
 
 ## TD-09: Refresh Token Format

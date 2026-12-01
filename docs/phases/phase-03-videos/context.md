@@ -3,7 +3,7 @@ kind: phase
 name: phase-03-videos
 sources_mtime:
   docs/project-plan.md: "2026-11-30 21:03:45.331068263 -0300"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-11-30 21:41:34.154828140 -0300"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-11-30 21:53:02.913342215 -0300"
   docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-11-30 21:04:07.881459772 -0300"
   docs/phases/phase-01-configuracao-base/context.md: "2026-11-30 21:04:07.882860582 -0300"
   docs/phases/phase-02-auth/context.md: "2026-11-30 21:04:07.883561700 -0300"
@@ -48,21 +48,21 @@ sources_mtime:
 
 | Ref | Source | Scope | Topic | Status | Decision | Libraries |
 |-----|--------|-------|-------|--------|----------|-----------|
-| phase-03-videos/TD-01 | technical-decisions-phase-03-videos.md | Backend | Message Queue Technology | pending | — | — |
-| phase-03-videos/TD-02 | technical-decisions-phase-03-videos.md | Backend | Object Storage Client Library | pending | — | — |
-| phase-03-videos/TD-03 | technical-decisions-phase-03-videos.md | Backend | Bucket and Object Key Layout | pending | — | — |
-| phase-03-videos/TD-04 | technical-decisions-phase-03-videos.md | Cross-layer | Large File Upload Protocol | pending | — | — |
-| phase-03-videos/TD-05 | technical-decisions-phase-03-videos.md | Cross-layer | Upload Limits and Part Sizing Policy | pending | — | — |
-| phase-03-videos/TD-06 | technical-decisions-phase-03-videos.md | Backend | Draft Pre-registration and Upload Session State | pending | — | — |
-| phase-03-videos/TD-07 | technical-decisions-phase-03-videos.md | Backend | Video Worker Runtime | pending | — | — |
-| phase-03-videos/TD-08 | technical-decisions-phase-03-videos.md | Backend | Metadata Extraction and Thumbnail Generation | pending | — | — |
-| phase-03-videos/TD-09 | technical-decisions-phase-03-videos.md | Cross-layer | Unique Video URL Identifier | pending | — | — |
-| phase-03-videos/TD-10 | technical-decisions-phase-03-videos.md | Cross-layer | Streaming and Download Delivery | pending | — | — |
-| phase-03-videos/TD-11 | technical-decisions-phase-03-videos.md | Cross-layer | Video Status Lifecycle and Processing Failure Policy | pending | — | — |
-| phase-03-videos/TD-12 | technical-decisions-phase-03-videos.md | Backend | Job Publication Consistency (status change + enqueue) | pending | — | — |
-| phase-03-videos/TD-13 | technical-decisions-phase-03-videos.md | Cross-layer | Access Policy for Video Endpoints in Phase 03 | pending | — | — |
-| phase-03-videos/TD-14 | technical-decisions-phase-03-videos.md | Backend | Rate Limiting on Video Endpoints | pending | — | — |
-| phase-03-videos/TD-15 | technical-decisions-phase-03-videos.md | Backend | Object Storage and Queue Strategy in Tests | pending | — | — |
+| phase-03-videos/TD-01 | technical-decisions-phase-03-videos.md | Backend | Message Queue Technology | decided | A (BullMQ on Redis) | bullmq, @nestjs/bullmq |
+| phase-03-videos/TD-02 | technical-decisions-phase-03-videos.md | Backend | Object Storage Client Library | decided | A (AWS SDK v3) | @aws-sdk/client-s3, @aws-sdk/s3-request-presigner |
+| phase-03-videos/TD-03 | technical-decisions-phase-03-videos.md | Backend | Bucket and Object Key Layout | decided | A (Single private bucket, per-video prefix) | — |
+| phase-03-videos/TD-04 | technical-decisions-phase-03-videos.md | Cross-layer | Large File Upload Protocol | decided | C (S3 multipart upload with presigned part URLs) | — |
+| phase-03-videos/TD-05 | technical-decisions-phase-03-videos.md | Cross-layer | Upload Limits and Part Sizing Policy | decided | A (Server-defined part size, all part URLs at initiation) | — |
+| phase-03-videos/TD-06 | technical-decisions-phase-03-videos.md | Backend | Draft Pre-registration and Upload Session State | decided | A (Upload session stored on the `videos` row) | — |
+| phase-03-videos/TD-07 | technical-decisions-phase-03-videos.md | Backend | Video Worker Runtime | decided | A (Separate container, second entrypoint of the same codebase) | — |
+| phase-03-videos/TD-08 | technical-decisions-phase-03-videos.md | Backend | Metadata Extraction and Thumbnail Generation | decided | A (System ffprobe/ffmpeg via child_process over a presigned URL) | ffmpeg |
+| phase-03-videos/TD-09 | technical-decisions-phase-03-videos.md | Cross-layer | Unique Video URL Identifier | decided | B (Random 11-character base64url public id) | — |
+| phase-03-videos/TD-10 | technical-decisions-phase-03-videos.md | Cross-layer | Streaming and Download Delivery | decided | B (302 redirect to short-lived presigned GET URL) | — |
+| phase-03-videos/TD-11 | technical-decisions-phase-03-videos.md | Cross-layer | Video Status Lifecycle and Processing Failure Policy | decided | A (`draft → processing → ready \| failed` + BullMQ retries) | — |
+| phase-03-videos/TD-12 | technical-decisions-phase-03-videos.md | Backend | Job Publication Consistency (status change + enqueue) | decided | A (Commit, then enqueue with deterministic `jobId`; idempotent completion) | — |
+| phase-03-videos/TD-13 | technical-decisions-phase-03-videos.md | Cross-layer | Access Policy for Video Endpoints in Phase 03 | decided | A (Owner-only) | — |
+| phase-03-videos/TD-14 | technical-decisions-phase-03-videos.md | Backend | Rate Limiting on Video Endpoints | decided | C (Controller-level `@Throttle` override) | — |
+| phase-03-videos/TD-15 | technical-decisions-phase-03-videos.md | Backend | Object Storage and Queue Strategy in Tests | decided | A (Real MinIO + Redis + FFmpeg from Compose) | — |
 
 _Source files:_
 
@@ -84,7 +84,101 @@ _Source files:_
 
 ## Decisions Detail
 
-_No decided TDs yet — every current-scope TD is pending (see Decisions Index)._
+### phase-03-videos/TD-01
+
+**Recommendation:** official `@nestjs/bullmq` integration keeps the module/config pattern of phases 01–02, retries/backoff/dedupe cover the failure policy (TD-11) without custom code, and Redis materializes the "Message Queue" container of the architecture diagram as a real Compose service. The consistency gap of an external broker is handled by TD-12.
+
+**Libraries:** bullmq, @nestjs/bullmq
+
+### phase-03-videos/TD-02
+
+**Recommendation:** it is the only option that presigns `UploadPart`, enabling the direct-to-storage multipart protocol, and keeps production S3 a configuration change. Presigned URLs must be signed with the host the *client* will call (public endpoint), so the API keeps a second client configured with the public endpoint for presigning, while server-side calls use the internal Compose host (`minio`).
+
+**Libraries:** @aws-sdk/client-s3, @aws-sdk/s3-request-presigner
+
+**Revisions:**
+- 2026-11-30 — Endpoints split into `S3_ENDPOINT=http://minio:9000` (server-side calls, Compose service name) and `S3_PUBLIC_ENDPOINT=http://localhost:9000` (used only to sign URLs handed to clients); documented as the single exception to the Docker Networking rule in CLAUDE.md. Rationale: resolves AMB-4 (browser cannot resolve the `minio` service name).
+
+### phase-03-videos/TD-03
+
+**Recommendation:** one private bucket with a `videos/{videoId}/` prefix keeps provisioning trivial, avoids exposing draft assets before Phase 04 defines visibility, and gives a single prefix per video for future lifecycle/cost rules.
+
+**Libraries:** —
+
+### phase-03-videos/TD-04
+
+**Recommendation:** it is the only option that keeps every byte out of the API *and* supports both 10GB and resume, using a native storage feature with no extra server; the client complexity is the cost of the "sem travar" requirement.
+
+**Libraries:** —
+
+### phase-03-videos/TD-05
+
+**Recommendation:** server-defined sizing keeps the client loop trivial and the API call count constant (initiate + complete, plus resume when needed), and env-configurable part size makes the real multipart flow testable with small fixtures.
+
+**Libraries:** —
+
+### phase-03-videos/TD-06
+
+**Recommendation:** the draft row already carries ownership and status, so storing the multipart session on it gives atomic pre-registration with the least schema and no cross-store consistency issue.
+
+**Libraries:** —
+
+**Revisions:**
+- 2026-11-30 — Title is optional in the initiate request; when absent it falls back to the original filename without extension (full editing stays in Phase 04). Rationale: resolves AMB-2 (data collected at pre-registration).
+
+### phase-03-videos/TD-07
+
+**Recommendation:** a separate container satisfies the architecture and isolates FFmpeg load from the API while reusing the existing NestJS modules, entities and test infrastructure instead of duplicating them.
+
+**Libraries:** —
+
+### phase-03-videos/TD-08
+
+**Recommendation:** spawning the OS-installed `ffprobe`/`ffmpeg` against a presigned URL avoids both a deprecated wrapper and copying 10GB per job, and the frame at 10% of the duration gives a representative thumbnail.
+
+**Libraries:** ffmpeg
+
+### phase-03-videos/TD-09
+
+**Recommendation:** an 11-char random base64url id is short, opaque and conflict-free under a DB unique constraint, with no dependency and no coupling to the editable title.
+
+**Libraries:** —
+
+### phase-03-videos/TD-10
+
+**Recommendation:** redirecting to presigned URLs follows the documented architecture, keeps multi-GB transfers out of the API (consistent with TD-04), and lets the storage serve `206 Partial Content`; the TTL bounds URL leakage.
+
+**Libraries:** —
+
+### phase-03-videos/TD-11
+
+**Recommendation:** four states cover the required "rascunho → processando → pronto/erro" cycle with one column, BullMQ retries absorb transient failures, and `failed` + `processing_error` makes permanent failures observable in the database.
+
+**Libraries:** —
+
+### phase-03-videos/TD-12
+
+**Recommendation:** deterministic `jobId` + idempotent completion closes the gap with no new infrastructure; the outbox's guarantees are not worth a second queue at this stage.
+
+**Libraries:** —
+
+### phase-03-videos/TD-13
+
+**Recommendation:** owner-only access keeps Phase 03 inside its boundary (visibility and anonymous viewing belong to Phases 04 and 05) and never exposes drafts; access widens later by changing the authorization check, not the URL.
+
+**Libraries:** —
+
+### phase-03-videos/TD-14
+
+**Recommendation:** a controller-scoped `@Throttle` override keeps abuse protection with a limit sized for upload + polling + redirects, using the throttler already in the stack.
+
+**Libraries:** —
+
+### phase-03-videos/TD-15
+
+**Recommendation:** the phase's risk lies in the storage protocol, queue and FFmpeg integration, which only real services exercise; the testing guide's storage section must be updated to match.
+
+**Libraries:** —
 
 ## Inherited Decisions Detail
 
