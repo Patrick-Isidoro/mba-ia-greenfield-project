@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 2/15 completed
+**SIs:** 3/15 completed
 
 ### SI-03.1 — Remediação da base herdada: lint, teste de migrations e Jest que não encerra
 - **Status:** completed
@@ -22,9 +22,12 @@
   - Docker Desktop caiu durante o primeiro build da imagem com FFmpeg (comando interrompido); reiniciado com `docker desktop start` e o build refeito com sucesso.
 
 ### SI-03.3 — StorageModule: cliente S3 e URLs pré-assinadas
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 9/9 (storage.module.spec.ts 1, storage.service.integration-spec.ts 8 — MinIO real)
+- **Observations:** 
+  - Os dois `S3Client` usam `requestChecksumCalculation`/`responseChecksumValidation: 'WHEN_REQUIRED'`: o default instalado (`WHEN_SUPPORTED`, conferido nos tipos de `@aws-sdk/checksums` — o Context7 não retornou trecho para essa opção) adiciona checksum CRC32 às requisições, e clientes HTTP simples (browser, FFmpeg) não enviam esse header nas URLs pré-assinadas.
+  - `Content-Disposition` do download usa `filename="<ascii>"` + `filename*=UTF-8''<encoded>` (RFC 5987), para nomes com acento chegarem intactos.
+  - Helper `src/test/presigned-upload.ts` (PUT de parte como um browser faria) criado para reuso nos SIs seguintes; `fetch` do Node 25 não aceita `Buffer` no tipo `BodyInit`, por isso envia `Uint8Array`.
 
 ### SI-03.4 — Entidade Video e migration CreateVideos
 - **Status:** pending
