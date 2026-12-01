@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 5/15 completed
+**SIs:** 6/15 completed
 
 ### SI-03.1 — Remediação da base herdada: lint, teste de migrations e Jest que não encerra
 - **Status:** completed
@@ -47,9 +47,11 @@
   - Correção de resíduo do SI-03.4: import `Channel` sem uso em `channels.module.spec.ts` e linhas em branco duplas (Prettier) nos specs que passaram a usar `ALL_ENTITIES`.
 
 ### SI-03.6 — Endpoint POST /videos
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 6/6 e2e (test/videos-create.e2e-spec.ts, gerado da spec videos-create.plan.md); regressão: 189/189 unit+integration, 58/58 e2e
+- **Observations:** 
+  - Helper `test/helpers/video-e2e.ts` (app com pipe/filtros do `main.ts` + usuário real: cadastro e login pela API, confirmação marcada no banco) criado para os e2e de vídeo dos SIs seguintes.
+  - Mapeamento domínio → contrato snake_case em `src/videos/videos.mapper.ts`, para o controller ficar só com delegação.
 
 ### SI-03.7 — Retomada e conclusão do upload com enfileiramento do processamento
 - **Status:** pending
