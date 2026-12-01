@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 10/15 completed
+**SIs:** 11/15 completed
 
 ### SI-03.1 — Remediação da base herdada: lint, teste de migrations e Jest que não encerra
 - **Status:** completed
@@ -78,16 +78,21 @@
 
 ### SI-03.10 — VideoProcessingService: metadados, thumbnail e transição para ready
 - **Status:** completed
-- **Tests:** SI: video-processing.service.spec.ts 8, video-processing.service.integration-spec.ts 4, videos.service.integration-spec.ts +3 (escopo src/video-processing + src/videos: 71/71); regressão: 234/234 unit+integration, 64/64 e2e, lint exit 0
+- **Tests:** SI: video-processing.service.spec.ts 8, video-processing.service.integration-spec.ts 4, videos.service.integration-spec.ts +3 (escopo src/video-processing + src/videos: 71/71); regressão: 233/233 unit+integration, 64/64 e2e, lint exit 0
 - **Observations:** 
   - `markReady`/`markFailed` devolvem `boolean` (se a transição condicional aplicou), para o worker saber quando uma entrega duplicada não teve efeito.
   - `processing_error` truncado em 1000 caracteres no `markFailed`.
   - A URL interna que o FFmpeg usa para ler a fonte tem o TTL de `STREAM_URL_EXPIRATION_SECONDS` (1h por padrão), o mesmo teto do timeout por execução (10 min) com folga.
 
 ### SI-03.11 — Worker: processor BullMQ, WorkerModule, entrypoint e serviço no Compose
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 5/5 (video-processing.processor.integration-spec.ts 3, worker.module.integration-spec.ts 2 — Redis/Postgres/MinIO/FFmpeg reais); regressão: 238/238 unit+integration, 64/64 e2e, lint exit 0
+- **Observations:** 
+  - `video-worker` sobe no Compose (`npm run start:worker:dev`) e loga `Video worker consuming queue "video-processing"`. O `nestjs-api` continua sem iniciar servidor (regra do CLAUDE.md).
+  - Config, TypeORM e BullMQ raiz extraídos para `src/root-modules.ts`, usado pelo `AppModule` e pelo `WorkerModule` (sem duplicar a validação de ambiente). O `AppModule` só mudou de forma.
+  - `WorkerModule` importa o `UsersModule`: sem ele o TypeORM quebra ao montar os metadados (`Channel.user` aponta para `User`, que só o `UsersModule` registra).
+  - Semântica de `attemptsMade` na BullMQ 6 confirmada no teste: vale 0 durante a 1ª tentativa e termina em 3 com `attempts: 3`; `markFailed` roda uma única vez, na última. Com `UnrecoverableError`, o job termina com `attemptsMade = 1`.
+  - Primeira versão do spec do `WorkerModule` travou o Jest: asserção feita logo após `init()` (o worker conecta de forma assíncrona) e `module.close()` não rodava após a falha. Corrigido com `worker.waitUntilReady()` e `close` em `finally`.
 
 ### SI-03.12 — Leitura, streaming e download no VideosService
 - **Status:** pending
