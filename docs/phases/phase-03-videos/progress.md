@@ -48,10 +48,11 @@
 
 ### SI-03.6 — Endpoint POST /videos
 - **Status:** completed
-- **Tests:** 6/6 e2e (test/videos-create.e2e-spec.ts, gerado da spec videos-create.plan.md); regressão: 189/189 unit+integration, 58/58 e2e
+- **Tests:** 6/6 e2e (test/videos-create.e2e-spec.ts, gerado da spec videos-create.plan.md); regressão: 189/189 unit+integration, 58/58 e2e (após correção do script, ver observação)
 - **Observations:** 
   - Helper `test/helpers/video-e2e.ts` (app com pipe/filtros do `main.ts` + usuário real: cadastro e login pela API, confirmação marcada no banco) criado para os e2e de vídeo dos SIs seguintes.
   - Mapeamento domínio → contrato snake_case em `src/videos/videos.mapper.ts`, para o controller ficar só com delegação.
+  - Correção pós-commit: o primeiro commit do SI foi feito com a regressão e2e vermelha (4 falhas). Causa: o script `test:e2e` não tinha `--runInBand` (o `nestjs-project/CLAUDE.md` diz que já estava configurado) e, com a segunda suíte e2e que usa o banco, `cleanAllTables` passou a concorrer entre workers. Script corrigido para `jest --config ./test/jest-e2e.json --runInBand`; 58/58 depois disso.
 
 ### SI-03.7 — Retomada e conclusão do upload com enfileiramento do processamento
 - **Status:** pending
