@@ -3,12 +3,12 @@ kind: phase
 name: phase-03-videos
 sources_mtime:
   docs/project-plan.md: "2026-11-30 21:03:45.331068263 -0300"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-11-30 21:53:02.913342215 -0300"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-11-30 23:12:42.272528925 -0300"
   docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-11-30 21:04:07.881459772 -0300"
   docs/phases/phase-01-configuracao-base/context.md: "2026-11-30 21:04:07.882860582 -0300"
   docs/phases/phase-02-auth/context.md: "2026-11-30 21:04:07.883561700 -0300"
   docs/phases/phase-02-auth-frontend/context.md: "2026-11-30 21:04:07.882910213 -0300"
-  .claude/skills/testing-guide-nestjs-project/SKILL.md: "2026-11-30 21:03:45.270294693 -0300"
+  .claude/skills/testing-guide-nestjs-project/SKILL.md: "2026-11-30 23:12:42.271528902 -0300"
 ---
 
 # phase-03-videos — Context
@@ -359,7 +359,7 @@ _(from `testing-guide-nestjs-project` → "3. Feature Implementation Checklist")
 | Service with branching + DB | Unit: branch logic (mock repo) + Integration: DB contract | `artifacts/services.md` |
 | Service with DB only (no branching) | Integration: DB contract | `artifacts/services.md` |
 | Service with configured lib (JWT, cache) | Unit: real lib with test config | `artifacts/services.md` |
-| Service with side-effect dep (email, storage) | Integration: real capture service (Mailpit) or local adapter | `artifacts/services.md` |
+| Service with side-effect dep (email, storage, queue) | Integration: real service from Compose (Mailpit, MinIO, Redis) | `artifacts/services.md` |
 | Module with configured imports | Unit: compilation test | `artifacts/modules.md` |
 | Controller | E2E only — do NOT write unit tests | `artifacts/controllers.md` |
 | DTO | E2E: one validation wiring test per endpoint | `artifacts/dtos.md` |
