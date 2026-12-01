@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 6/15 completed
+**SIs:** 7/15 completed
 
 ### SI-03.1 — Remediação da base herdada: lint, teste de migrations e Jest que não encerra
 - **Status:** completed
@@ -55,9 +55,12 @@
   - Correção pós-commit: o primeiro commit do SI foi feito com a regressão e2e vermelha (4 falhas). Causa: o script `test:e2e` não tinha `--runInBand` (o `nestjs-project/CLAUDE.md` diz que já estava configurado) e, com a segunda suíte e2e que usa o banco, `cleanAllTables` passou a concorrer entre workers. Script corrigido para `jest --config ./test/jest-e2e.json --runInBand`; 58/58 depois disso.
 
 ### SI-03.7 — Retomada e conclusão do upload com enfileiramento do processamento
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** SI: videos.service.spec.ts + videos.service.integration-spec.ts (escopo src/videos 45/45, Redis/MinIO/Postgres reais); regressão: 207/207 unit+integration, 58/58 e2e, lint exit 0
+- **Observations:** 
+  - `@nestjs/bullmq` trocado de `^12.0.2` (plano/library-refs) para `^11.0.5`: a linha 12 é ESM-only (`"type": "module"`, acompanha o NestJS 12) e o Jest deste projeto CommonJS falha com `SyntaxError: Unexpected token 'export'`. A 11.0.5 é CommonJS e já aceita `bullmq ^6`. `library-refs.md` corrigido com a justificativa.
+  - Transição `draft → processing` é um `UPDATE ... WHERE id AND status = 'draft'`; se outra conclusão concorrente vencer (`affected = 0`), a chamada reentra no caminho idempotente de `processing`.
+  - DTOs de resposta de status/conclusão: reaproveitam `VideoUploadResponseDto`/`UploadSessionDto` do SI-03.6 (com `uploaded_parts` opcional); a resposta 202 da conclusão ganha DTO próprio no SI-03.8, junto com o controller.
 
 ### SI-03.8 — Endpoints GET /videos/{public_id}/upload e POST /videos/{public_id}/upload/complete
 - **Status:** pending

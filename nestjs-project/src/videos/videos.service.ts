@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { InjectQueue } from '@nestjs/bullmq';
 import { Inject, Injectable } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
+import { Queue } from 'bullmq';
 import { Repository } from 'typeorm';
 import { ChannelsService } from '../channels/channels.service';
 import { isPgUniqueViolationOnColumn } from '../common/database/pg-errors';
@@ -11,15 +13,29 @@ import { InitiateUploadDto } from './dto/initiate-upload.dto';
 import { Video } from './entities/video.entity';
 import {
   ChannelNotFoundException,
+  UploadIncompleteException,
+  UploadNotInProgressException,
   VideoFileTooLargeException,
+  VideoNotFoundException,
 } from './exceptions/video.exceptions';
 import { generatePublicId } from './public-id.util';
 import { resolveDraftTitle } from './video-title.util';
-import { VIDEO_STATUS, videoSourceKey } from './videos.constants';
-import type { UploadSession, VideoUpload } from './videos.types';
+import {
+  PROCESS_VIDEO_JOB,
+  VIDEO_PROCESSING_QUEUE,
+  VIDEO_STATUS,
+  videoSourceKey,
+} from './videos.constants';
+import type {
+  ProcessVideoJobData,
+  UploadSession,
+  VideoUpload,
+} from './videos.types';
 
 const PUBLIC_ID_COLUMN = 'public_id';
 const MAX_PUBLIC_ID_ATTEMPTS = 5;
+const ONE_DAY_SECONDS = 86400;
+const ONE_WEEK_SECONDS = 604800;
 
 @Injectable()
 export class VideosService {
@@ -30,6 +46,8 @@ export class VideosService {
     private readonly storageService: StorageService,
     @Inject(videoConfig.KEY)
     private readonly config: ConfigType<typeof videoConfig>,
+    @InjectQueue(VIDEO_PROCESSING_QUEUE)
+    private readonly processingQueue: Queue<ProcessVideoJobData>,
   ) {}
 
   /**
@@ -83,6 +101,118 @@ export class VideosService {
 
     const partNumbers = Array.from({ length: partCount }, (_, i) => i + 1);
     return { video, upload: await this.signParts(video, partNumbers) };
+  }
+
+  /**
+   * Resume (phase-03-videos/TD-04): lists the parts the storage already has
+   * and signs fresh URLs only for the missing ones.
+   */
+  async getUploadStatus(
+    userId: string,
+    publicId: string,
+  ): Promise<VideoUpload> {
+    const video = await this.findOwnedByPublicId(userId, publicId);
+    if (video.status !== VIDEO_STATUS.DRAFT) {
+      throw new UploadNotInProgressException();
+    }
+
+    const uploadedParts = await this.storageService.listParts(
+      video.source_key,
+      video.upload_id!,
+    );
+    const received = new Set(uploadedParts.map((p) => p.partNumber));
+    const missing = Array.from(
+      { length: video.part_count },
+      (_, i) => i + 1,
+    ).filter((n) => !received.has(n));
+
+    const upload = await this.signParts(video, missing);
+    return { video, upload: { ...upload, uploadedParts } };
+  }
+
+  /**
+   * Closes the multipart upload, moves the video to `processing` and only
+   * then publishes the processing job (phase-03-videos/TD-11, TD-12).
+   * Idempotent while the video is `processing`: the job id is the video id,
+   * so a retried call never creates a second job.
+   */
+  async completeUpload(userId: string, publicId: string): Promise<Video> {
+    const video = await this.findOwnedByPublicId(userId, publicId);
+
+    if (video.status === VIDEO_STATUS.PROCESSING) {
+      await this.enqueueProcessing(video.id);
+      return video;
+    }
+    if (video.status !== VIDEO_STATUS.DRAFT) {
+      throw new UploadNotInProgressException();
+    }
+
+    const parts = await this.storageService.listParts(
+      video.source_key,
+      video.upload_id!,
+    );
+    const receivedBytes = parts.reduce((sum, p) => sum + p.sizeBytes, 0);
+    const hasEveryPart =
+      parts.length === video.part_count &&
+      parts.every((p, i) => p.partNumber === i + 1);
+    if (!hasEveryPart || receivedBytes !== video.size_bytes) {
+      throw new UploadIncompleteException();
+    }
+
+    await this.storageService.completeMultipartUpload(
+      video.source_key,
+      video.upload_id!,
+      parts,
+    );
+    const stored = await this.storageService.headObject(video.source_key);
+    if (stored?.sizeBytes !== video.size_bytes) {
+      throw new Error(
+        `Stored object ${video.source_key} has ${stored?.sizeBytes ?? 'no'} bytes, expected ${video.size_bytes}`,
+      );
+    }
+
+    const { affected } = await this.videoRepository.update(
+      { id: video.id, status: VIDEO_STATUS.DRAFT },
+      { status: VIDEO_STATUS.PROCESSING, upload_id: null },
+    );
+    if (!affected) {
+      // A concurrent completion won the transition; behave idempotently.
+      return this.completeUpload(userId, publicId);
+    }
+
+    await this.enqueueProcessing(video.id);
+    return { ...video, status: VIDEO_STATUS.PROCESSING, upload_id: null };
+  }
+
+  /** Owner-only lookup (phase-03-videos/TD-13): other channels get 404. */
+  private async findOwnedByPublicId(
+    userId: string,
+    publicId: string,
+  ): Promise<Video> {
+    const video = await this.videoRepository.findOne({
+      where: { public_id: publicId, channel: { user_id: userId } },
+    });
+    if (!video) {
+      throw new VideoNotFoundException();
+    }
+    return video;
+  }
+
+  private async enqueueProcessing(videoId: string): Promise<void> {
+    await this.processingQueue.add(
+      PROCESS_VIDEO_JOB,
+      { videoId },
+      {
+        jobId: videoId,
+        attempts: this.config.processingAttempts,
+        backoff: {
+          type: 'exponential',
+          delay: this.config.processingBackoffMs,
+        },
+        removeOnComplete: { age: ONE_DAY_SECONDS },
+        removeOnFail: { age: ONE_WEEK_SECONDS },
+      },
+    );
   }
 
   /** Inserts the draft, regenerating `public_id` on the (rare) collision. */

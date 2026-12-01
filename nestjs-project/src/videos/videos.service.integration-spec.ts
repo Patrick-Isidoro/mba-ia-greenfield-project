@@ -1,9 +1,12 @@
 import { randomBytes } from 'node:crypto';
+import { BullModule, getQueueToken } from '@nestjs/bullmq';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { Queue } from 'bullmq';
 import { DataSource, Repository } from 'typeorm';
 import { ChannelsModule } from '../channels/channels.module';
+import queueConfig from '../config/queue.config';
 import storageConfig from '../config/storage.config';
 import videoConfig from '../config/video.config';
 import { StorageModule } from '../storage/storage.module';
@@ -16,27 +19,40 @@ import { putToPresignedUrl } from '../test/presigned-upload';
 import { ALL_ENTITIES } from '../test/test-entities';
 import { createUserWithChannel } from '../test/video-test-data';
 import { Video } from './entities/video.entity';
-import { VideoFileTooLargeException } from './exceptions/video.exceptions';
+import {
+  UploadIncompleteException,
+  UploadNotInProgressException,
+  VideoFileTooLargeException,
+  VideoNotFoundException,
+} from './exceptions/video.exceptions';
+import { VIDEO_PROCESSING_QUEUE } from './videos.constants';
+import type { VideoUpload } from './videos.types';
 import { VideosService } from './videos.service';
 
 const MIB = 1024 * 1024;
 
-describe('VideosService (integration — DB + MinIO)', () => {
+describe('VideosService (integration — DB + MinIO + Redis)', () => {
   let module: TestingModule;
   let service: VideosService;
   let storage: StorageService;
   let dataSource: DataSource;
   let videoRepository: Repository<Video>;
+  let queue: Queue;
 
   beforeAll(async () => {
     module = await Test.createTestingModule({
       imports: [
         ConfigModule.forRoot({
           isGlobal: true,
-          load: [storageConfig, videoConfig],
+          load: [storageConfig, videoConfig, queueConfig],
         }),
         TypeOrmModule.forRoot(createTestDataSource(ALL_ENTITIES).options),
         TypeOrmModule.forFeature([Video]),
+        BullModule.forRoot({
+          connection: { host: queueConfig().host, port: queueConfig().port },
+          prefix: queueConfig().prefix,
+        }),
+        BullModule.registerQueue({ name: VIDEO_PROCESSING_QUEUE }),
         ChannelsModule,
         StorageModule,
       ],
@@ -46,6 +62,7 @@ describe('VideosService (integration — DB + MinIO)', () => {
     storage = module.get(StorageService);
     dataSource = module.get(DataSource);
     videoRepository = dataSource.getRepository(Video);
+    queue = module.get<Queue>(getQueueToken(VIDEO_PROCESSING_QUEUE));
   }, 30000);
 
   afterAll(async () => {
@@ -54,7 +71,36 @@ describe('VideosService (integration — DB + MinIO)', () => {
 
   beforeEach(async () => {
     await cleanAllTables(dataSource);
+    await queue.obliterate({ force: true });
   });
+
+  const PART = 5 * MIB; // UPLOAD_PART_SIZE_BYTES in tests
+
+  async function startTwoPartUpload(userId: string): Promise<{
+    started: VideoUpload;
+    file: Buffer;
+  }> {
+    const file = randomBytes(PART + 4096);
+    const started = await service.initiateUpload(userId, {
+      filename: 'two-parts.mp4',
+      size_bytes: file.length,
+      content_type: 'video/mp4',
+    });
+    return { started, file };
+  }
+
+  async function sendPart(
+    started: VideoUpload,
+    file: Buffer,
+    partNumber: number,
+  ): Promise<void> {
+    const url = started.upload.parts.find(
+      (p) => p.partNumber === partNumber,
+    )!.url;
+    const chunk = file.subarray((partNumber - 1) * PART, partNumber * PART);
+    const res = await putToPresignedUrl(url, chunk);
+    expect(res.status).toBe(200);
+  }
 
   describe('initiateUpload', () => {
     it('persists a draft with an open multipart upload whose part URLs the storage accepts', async () => {
@@ -144,6 +190,111 @@ describe('VideosService (integration — DB + MinIO)', () => {
       const [key, uploadId] = abortSpy.mock.calls[0];
       await expect(storage.listParts(key, uploadId)).rejects.toThrow();
       abortSpy.mockRestore();
+    });
+  });
+
+  describe('getUploadStatus', () => {
+    it('lists the part already received and signs only the missing one', async () => {
+      const { user } = await createUserWithChannel(dataSource);
+      const { started, file } = await startTwoPartUpload(user.id);
+      await sendPart(started, file, 1);
+
+      const status = await service.getUploadStatus(
+        user.id,
+        started.video.public_id,
+      );
+
+      expect(status.upload.uploadedParts?.map((p) => p.partNumber)).toEqual([
+        1,
+      ]);
+      expect(status.upload.parts.map((p) => p.partNumber)).toEqual([2]);
+
+      // The fresh URL for the missing part is usable (resume).
+      await sendPart(status, file, 2);
+    });
+
+    it('hides the video from another user', async () => {
+      const owner = await createUserWithChannel(dataSource);
+      const other = await createUserWithChannel(dataSource);
+      const { started } = await startTwoPartUpload(owner.user.id);
+
+      await expect(
+        service.getUploadStatus(other.user.id, started.video.public_id),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
+    });
+  });
+
+  describe('completeUpload', () => {
+    it('keeps the draft resumable when a part is missing', async () => {
+      const { user } = await createUserWithChannel(dataSource);
+      const { started, file } = await startTwoPartUpload(user.id);
+      await sendPart(started, file, 1);
+
+      await expect(
+        service.completeUpload(user.id, started.video.public_id),
+      ).rejects.toBeInstanceOf(UploadIncompleteException);
+
+      const row = await videoRepository.findOneByOrFail({
+        id: started.video.id,
+      });
+      expect(row.status).toBe('draft');
+      expect(row.upload_id).not.toBeNull();
+      expect(await queue.getJob(started.video.id)).toBeUndefined();
+    });
+
+    it('stores the file, moves to processing and enqueues process-video once', async () => {
+      const { user } = await createUserWithChannel(dataSource);
+      const { started, file } = await startTwoPartUpload(user.id);
+      await sendPart(started, file, 1);
+      await sendPart(started, file, 2);
+
+      const completed = await service.completeUpload(
+        user.id,
+        started.video.public_id,
+      );
+
+      expect(completed.status).toBe('processing');
+      const row = await videoRepository.findOneByOrFail({
+        id: started.video.id,
+      });
+      expect(row.status).toBe('processing');
+      expect(row.upload_id).toBeNull();
+      expect((await storage.headObject(row.source_key))?.sizeBytes).toBe(
+        file.length,
+      );
+
+      const job = await queue.getJob(started.video.id);
+      expect(job?.name).toBe('process-video');
+      expect(job?.data).toEqual({ videoId: started.video.id });
+      expect(job?.opts.attempts).toBe(3);
+
+      // Retried completion is idempotent: same job, no duplicate.
+      await service.completeUpload(user.id, started.video.public_id);
+      const counts = await queue.getJobCounts('waiting', 'delayed', 'active');
+      expect(counts.waiting + counts.delayed + counts.active).toBe(1);
+    });
+
+    it('rejects completion of a ready video', async () => {
+      const { user } = await createUserWithChannel(dataSource);
+      const { started } = await startTwoPartUpload(user.id);
+      await videoRepository.update(
+        { id: started.video.id },
+        { status: 'ready', upload_id: null },
+      );
+
+      await expect(
+        service.completeUpload(user.id, started.video.public_id),
+      ).rejects.toBeInstanceOf(UploadNotInProgressException);
+    });
+
+    it('hides the video from another user', async () => {
+      const owner = await createUserWithChannel(dataSource);
+      const other = await createUserWithChannel(dataSource);
+      const { started } = await startTwoPartUpload(owner.user.id);
+
+      await expect(
+        service.completeUpload(other.user.id, started.video.public_id),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
     });
   });
 });

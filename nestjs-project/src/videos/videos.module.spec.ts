@@ -1,5 +1,7 @@
+import { BullModule } from '@nestjs/bullmq';
 import { Test } from '@nestjs/testing';
 import { ConfigModule } from '@nestjs/config';
+import queueConfig from '../config/queue.config';
 import storageConfig from '../config/storage.config';
 import videoConfig from '../config/video.config';
 import { TypeOrmModule, getRepositoryToken } from '@nestjs/typeorm';
@@ -17,6 +19,10 @@ describe('VideosModule', () => {
           load: [storageConfig, videoConfig],
         }),
         TypeOrmModule.forRoot(createTestDataSource(ALL_ENTITIES).options),
+        BullModule.forRoot({
+          connection: { host: queueConfig().host, port: queueConfig().port },
+          prefix: queueConfig().prefix,
+        }),
         VideosModule,
       ],
     }).compile();

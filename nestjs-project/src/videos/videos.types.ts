@@ -15,3 +15,8 @@ export interface VideoUpload {
   video: Video;
   upload: UploadSession;
 }
+
+/** Payload of the `process-video` job (### Events/Messages). */
+export interface ProcessVideoJobData {
+  videoId: string;
+}

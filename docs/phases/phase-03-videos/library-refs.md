@@ -5,7 +5,7 @@ libs:
     context7_id: "/taskforcesh/bullmq"
     fetched_at: "2026-11-30T21:57:54-03:00"
   "@nestjs/bullmq":
-    version: "^12.0.2"
+    version: "^11.0.5"
     context7_id: "/nestjs/docs.nestjs.com"
     fetched_at: "2026-11-30T21:57:54-03:00"
   "@aws-sdk/client-s3":
@@ -40,7 +40,7 @@ Distilled from Context7 (HTTP API, same index as the `context7` MCP) for the sur
 
 ### @nestjs/bullmq
 
-- **Version:** `@nestjs/bullmq@^12.0.2` (peers: `bullmq ^3–^6`, `@nestjs/common|core ^10–^12`) — compatible with the installed NestJS 11.
+- **Version:** `@nestjs/bullmq@^11.0.5` (CommonJS; peers `bullmq ^3–^6`, `@nestjs/common|core ^10–^11`). **Correction 2026-12-01 (SI-03.7):** the first pin was `^12.0.2`, but the 12.x line is ESM-only (`"type": "module"`, it tracks NestJS 12) and cannot be loaded by Jest in this CommonJS NestJS 11 project (`SyntaxError: Unexpected token 'export'`). 11.0.5 is the latest CommonJS release and already accepts `bullmq ^6`.
 - **Root connection:** `BullModule.forRootAsync({ inject: [queueConfig.KEY], useFactory: (cfg) => ({ connection: { host: cfg.host, port: cfg.port } }) })` — follows the `registerAs` + `ConfigType` convention.
 - **Queue registration:** `BullModule.registerQueue({ name: 'video-processing' })` in the owning module; producer injects `@InjectQueue('video-processing') private readonly queue: Queue` (type from `bullmq`).
 - **Consumer:** `@Processor('video-processing') class VideoProcessingProcessor extends WorkerHost { async process(job: Job<...>) {...} }`; lifecycle events via `@OnWorkerEvent('failed')`. Registering the processor as a provider is what starts the Worker — so it must only be provided in the worker's module, never in the API's (TD-07).
