@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 1/15 completed
+**SIs:** 2/15 completed
 
 ### SI-03.1 — Remediação da base herdada: lint, teste de migrations e Jest que não encerra
 - **Status:** completed
@@ -13,9 +13,13 @@
   - Ambiente local: `.env` sem `MAIL_FROM` (o valor com `<>` do `.env.example` quebra o Compose, como o CLAUDE.md já alerta) e override local de porta do Mailpit (1025 ocupada no host) via `compose.local.yaml` fora do git.
 
 ### SI-03.2 — Infraestrutura: Redis, MinIO, FFmpeg e configuração da fase
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 10/10 (src/config/env.validation.integration-spec.ts); regressão: 150/150 unit+integration, 52/52 e2e
+- **Observations:** 
+  - MinIO: `minio/minio` não existe mais no Docker Hub (e `quay.io/minio` exige login); usado `cgr.dev/chainguard/minio` (RELEASE.2026-11-23, build do fonte oficial) + `cgr.dev/chainguard/minio-client` para o `minio-init`. A imagem do servidor traz `mc`, usado no healthcheck `mc ready local`.
+  - `ioredis` instalado como `^5` (peer opcional da BullMQ 6 aceita `>=5`; é a major que o `@nestjs/bullmq` usa em seus tipos).
+  - `setup-test-env.ts` entrou em `setupFiles` dos dois configs do Jest; no e2e o `rootDir` é `test/`, então o caminho é `<rootDir>/../src/test/setup-test-env.ts`.
+  - Docker Desktop caiu durante o primeiro build da imagem com FFmpeg (comando interrompido); reiniciado com `docker desktop start` e o build refeito com sucesso.
 
 ### SI-03.3 — StorageModule: cliente S3 e URLs pré-assinadas
 - **Status:** pending
